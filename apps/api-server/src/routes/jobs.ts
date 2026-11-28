@@ -314,7 +314,19 @@ router.post(
       return;
     }
 
-    const result = SubmitDeliverableResponse.safeParse(oracleResult);
+    // The oracle omits txSig/error keys when unset, but the generated
+    // schema declares them required-nullable — normalize before parsing or
+    // every successful settlement would 500 here (after settling on-chain).
+    const normalized =
+      typeof oracleResult === "object" && oracleResult !== null
+        ? {
+            ...(oracleResult as Record<string, unknown>),
+            outcome: (oracleResult as { outcome?: unknown }).outcome ?? null,
+            txSig: (oracleResult as { txSig?: unknown }).txSig ?? null,
+            error: (oracleResult as { error?: unknown }).error ?? null,
+          }
+        : oracleResult;
+    const result = SubmitDeliverableResponse.safeParse(normalized);
     if (!result.success) {
       res.status(500).json({ error: "Unexpected oracle response shape" });
       return;
