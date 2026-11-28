@@ -112,7 +112,7 @@ export default function Oracle() {
   return (
     <div className="flex-1 flex flex-col">
       {/* Header */}
-      <div className="relative px-5 md:px-10 pt-8 md:pt-10 pb-8 border-b border-white/[0.05] overflow-hidden">
+      <div className="relative px-5 md:px-10 pt-5 md:pt-7 pb-6 border-b border-white/[0.05] overflow-hidden">
         <div className="absolute inset-0 bg-gradient-to-r from-[#a855f7]/[0.05] via-transparent to-[#2dffb3]/[0.04] pointer-events-none" />
         <div className="relative max-w-4xl mx-auto">
           <Reveal>

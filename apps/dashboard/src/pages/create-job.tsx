@@ -239,7 +239,7 @@ export default function CreateJob() {
   return (
     <div className="flex-1 flex flex-col">
       {/* Header */}
-      <div className="relative px-5 md:px-10 pt-8 md:pt-10 pb-6 border-b border-white/[0.05]">
+      <div className="relative px-5 md:px-10 pt-5 md:pt-7 pb-5 border-b border-white/[0.05]">
         <div className="max-w-3xl mx-auto">
           <span className="eyebrow !text-[#2dffb3]/80 block mb-2">
             Launch sequence
