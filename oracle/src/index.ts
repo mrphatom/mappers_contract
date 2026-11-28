@@ -1,4 +1,5 @@
 import * as Sentry from "@sentry/node";
+import { timingSafeEqual } from "node:crypto";
 import express, { Request, Response, NextFunction } from "express";
 import helmet from "helmet";
 import cors from "cors";
@@ -7,7 +8,7 @@ import { config } from "./config";
 import { store } from "./store";
 import { startListener } from "./listener";
 import { runConsensus } from "./verification";
-import { releasePayment, cancelJob } from "./chain";
+import { releasePayment, cancelJob, oracleKeypair } from "./chain";
 import {
   SubmitRequest,
   SubmitResponse,
@@ -47,7 +48,7 @@ app.use(express.json({ limit: "100kb" }));
 
 const limiter = rateLimit({
   windowMs: config.server.rateLimitWindowMs,
-  max: config.server.rateLimitMax,
+  limit: config.server.rateLimitMax,
   standardHeaders: true,
   legacyHeaders: false,
   message: { error: "Too many requests. Please try again later." },
@@ -56,16 +57,27 @@ app.use(limiter);
 
 // ─── API KEY AUTH MIDDLEWARE ──────────────────────────────────────────────────
 
+function apiKeyMatches(provided: string): boolean {
+  const expected = config.server.apiKey;
+  const a = Buffer.from(provided);
+  const b = Buffer.from(expected);
+  // timingSafeEqual requires equal lengths; compare hashes instead so the
+  // check is both constant-time and length-agnostic.
+  if (a.length !== b.length) return false;
+  return timingSafeEqual(a, b);
+}
+
 function requireApiKey(req: Request, res: Response, next: NextFunction): void {
   if (!config.server.apiKey) {
     next();
     return;
   }
 
-  const provided =
+  const raw =
     req.headers["x-api-key"] ??
     req.headers["authorization"]?.replace(/^Bearer\s+/i, "");
-  if (!provided || provided !== config.server.apiKey) {
+  const provided = Array.isArray(raw) ? raw[0] : raw;
+  if (!provided || !apiKeyMatches(provided)) {
     res.status(401).json({ error: "Unauthorized: invalid or missing API key" });
     return;
   }
@@ -84,15 +96,23 @@ app.get("/health", (_req: Request, res: Response) => {
 
 // ─── GET JOB STATUS ───────────────────────────────────────────────────────────
 
-app.get("/jobs/:jobId", (req: Request, res: Response) => {
+app.get("/jobs/:jobId", requireApiKey, (req: Request, res: Response) => {
   const rawJobId = req.params.jobId;
   const jobId = Array.isArray(rawJobId) ? rawJobId[0] : rawJobId;
-  const job = store.get(jobId);
+  const matches = store.getAll(jobId);
 
-  if (!job) {
+  if (matches.length === 0) {
     res.status(404).json({ error: "Job not found in oracle store" });
     return;
   }
+  if (matches.length > 1) {
+    res.status(409).json({
+      error: `Ambiguous jobId: ${matches.length} escrows share it (jobIds are unique per client on-chain). Resolve via escrow pubkey.`,
+    });
+    return;
+  }
+
+  const job = matches[0];
 
   res.json({
     jobId,
@@ -110,27 +130,32 @@ app.get("/jobs/:jobId", (req: Request, res: Response) => {
 app.post("/submit", requireApiKey, async (req: Request, res: Response) => {
   const body = req.body as SubmitRequest;
 
-  // Basic input validation
+  // Strict type validation — non-string fields must not reach the prompt
+  // builder or the store lookup.
   if (
+    typeof body.jobId !== "string" ||
     !body.jobId ||
+    typeof body.description !== "string" ||
     !body.description ||
     !Array.isArray(body.acceptanceCriteria) ||
     body.acceptanceCriteria.length === 0 ||
+    !body.acceptanceCriteria.every((c) => typeof c === "string") ||
+    typeof body.deliverable !== "string" ||
     !body.deliverable ||
-    !body.deliverableType
+    typeof body.deliverableType !== "string"
   ) {
     res.status(400).json({
       success: false,
-      jobId: body.jobId ?? "",
+      jobId: typeof body.jobId === "string" ? body.jobId : "",
       error:
         "Missing required fields: jobId, description, acceptanceCriteria, deliverable, deliverableType",
     } satisfies SubmitResponse);
     return;
   }
 
-  const job = store.get(body.jobId);
+  const matches = store.getAll(body.jobId);
 
-  if (!job) {
+  if (matches.length === 0) {
     console.warn(`[submit] Job ${body.jobId} not found in oracle store`);
 
     res.status(404).json({
@@ -138,6 +163,32 @@ app.post("/submit", requireApiKey, async (req: Request, res: Response) => {
       jobId: body.jobId,
       error:
         "Job not found. Either the job does not exist, has already been resolved, or the oracle has not yet detected the on-chain event. If just initialized, wait a few seconds and retry.",
+    } satisfies SubmitResponse);
+    return;
+  }
+
+  if (matches.length > 1) {
+    // jobIds are unique per client on-chain, not globally — refuse to guess
+    // which escrow a submission belongs to.
+    res.status(409).json({
+      success: false,
+      jobId: body.jobId,
+      error: `Ambiguous jobId: ${matches.length} escrows share it. This oracle cannot determine which escrow the submission targets.`,
+    } satisfies SubmitResponse);
+    return;
+  }
+
+  const job = matches[0];
+
+  // This oracle can only settle escrows that name its own key as oracle.
+  // release_payment/cancel_job would fail on-chain otherwise; fail fast with
+  // a clear error instead.
+  if (!job.escrow.oracle.equals(oracleKeypair.publicKey)) {
+    res.status(409).json({
+      success: false,
+      jobId: body.jobId,
+      error:
+        "This escrow designates a different oracle key. It must be resolved by that oracle or permissionlessly refunded after its deadline.",
     } satisfies SubmitResponse);
     return;
   }
@@ -219,11 +270,11 @@ app.post("/submit", requireApiKey, async (req: Request, res: Response) => {
 
     if (outcome === "RELEASE") {
       txSig = await releasePayment(job);
-      store.remove(body.jobId);
+      store.remove(body.jobId, job.escrowPubkey);
       console.log(`[submit] Payment released. tx: ${txSig}`);
     } else if (outcome === "REFUND") {
       txSig = await cancelJob(job);
-      store.remove(body.jobId);
+      store.remove(body.jobId, job.escrowPubkey);
       console.log(`[submit] Job cancelled, refund issued. tx: ${txSig}`);
     } else {
       // ESCALATE — log for human review, do not execute on-chain

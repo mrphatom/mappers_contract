@@ -163,7 +163,22 @@ overrides:
   "@esbuild-kit/esm-loader": "npm:tsx@^4.21.0"
   esbuild: "0.27.3"
   serialize-javascript: "7.0.3"
-  js-yaml: "4.3.1"
+  js-yaml: "^4.3.2"
+  # Security audit fixes (pnpm audit --audit-level=high): transitive deps held
+  # below their patched versions. Ranges chosen to stay inside each parent's
+  # declared semver range where possible.
+  proxy-addr: "^2.0.8"
+  body-parser: "^2.4.0"
+  fast-uri: "^3.1.7"
+  markdown-it: "^14.3.3"
+  source-map-js: "^1.2.2"
+  # @coral-xyz/anchor@0.32.1 declares toml ^3.0.0 but only uses toml.parse,
+  # which is API-compatible through toml 5.x; 5.0.1 is the first patched release.
+  toml: "^5.0.1"
+  "brace-expansion@^2.0.2": "^2.1.6"
+  "brace-expansion@^5.0.8": "^5.0.11"
+  vite: "^8.2.4"
+  zod: "^4.6.6"
 
 allowBuilds:
   "@swc/core": true

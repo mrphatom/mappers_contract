@@ -9,15 +9,20 @@ import {
 
 export class OracleClient {
   private readonly baseUrl: string;
+  private readonly apiKey?: string;
 
-  constructor(baseUrl: string) {
+  constructor(baseUrl: string, apiKey?: string) {
     this.baseUrl = baseUrl.replace(/\/$/, "");
+    this.apiKey = apiKey;
   }
 
   private async request<T>(path: string, init?: RequestInit): Promise<T> {
     const url = `${this.baseUrl}${path}`;
     const res = await fetch(url, {
-      headers: { "Content-Type": "application/json" },
+      headers: {
+        "Content-Type": "application/json",
+        ...(this.apiKey ? { "X-API-Key": this.apiKey } : {}),
+      },
       ...init,
     });
 
@@ -48,13 +53,15 @@ export class OracleClient {
   }
 
   async getJob(jobId: string): Promise<OracleJobResponse> {
-    return this.request<OracleJobResponse>(`/jobs/${encodeURIComponent(jobId)}`);
+    return this.request<OracleJobResponse>(
+      `/jobs/${encodeURIComponent(jobId)}`,
+    );
   }
 
   async submitDeliverable(payload: SubmitRequest): Promise<SubmitResponse> {
     return this.request<SubmitResponse>("/submit", {
-      method:  "POST",
-      body:    JSON.stringify(payload),
+      method: "POST",
+      body: JSON.stringify(payload),
     });
   }
 }
@@ -66,7 +73,7 @@ export class OracleError extends Error {
 
   constructor(message: string, statusCode: number) {
     super(message);
-    this.name       = "OracleError";
+    this.name = "OracleError";
     this.statusCode = statusCode;
   }
 }

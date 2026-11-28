@@ -14,6 +14,11 @@ updates:
       - dependency-name: "@types/chai"
       - dependency-name: "typescript"
       - dependency-name: "esbuild"
+      # @solana/web3.js v3 is a breaking rewrite (new PublicKey API surface);
+      # the workspace still targets v1. Major bumps fail typecheck until the
+      # SDK is migrated, so only allow minor/patch updates for now.
+      - dependency-name: "@solana/web3.js"
+        update-types: ["version-update:semver-major"]
 
   - package-ecosystem: "cargo"
     directory: "/programs/project_mappers"
@@ -21,6 +26,10 @@ updates:
       interval: "weekly"
       day: "monday"
     open-pull-requests-limit: 5
+    ignore:
+      # anchor-lang 1.x is a breaking major; the program targets 0.30.x.
+      - dependency-name: "anchor-lang"
+        update-types: ["version-update:semver-major"]
 
   - package-ecosystem: "github-actions"
     directory: "/"

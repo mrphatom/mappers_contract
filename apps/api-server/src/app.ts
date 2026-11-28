@@ -1,5 +1,12 @@
-import express, { type Express, type Request, type Response, type NextFunction } from "express";
+import express, {
+  type Express,
+  type Request,
+  type Response,
+  type NextFunction,
+} from "express";
 import cors from "cors";
+import helmet from "helmet";
+import rateLimit from "express-rate-limit";
 import pinoHttp from "pino-http";
 import router from "./routes";
 import { logger } from "./lib/logger";
@@ -25,9 +32,24 @@ app.use(
     },
   }),
 );
+app.use(helmet());
 app.use(cors());
-app.use(express.json());
-app.use(express.urlencoded({ extended: true }));
+
+// Explicit body limits — the default urlencoded parser allows deeply nested
+// objects; keep payloads small and flat.
+app.use(express.json({ limit: "100kb" }));
+app.use(
+  express.urlencoded({ extended: false, limit: "100kb", parameterLimit: 100 }),
+);
+
+const limiter = rateLimit({
+  windowMs: 60_000,
+  limit: 300,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { error: "Too many requests. Please try again later." },
+});
+app.use("/api", limiter);
 
 app.use("/api", router);
 

@@ -66,9 +66,11 @@ function handleAccountUpdate(update: SubscribeUpdate["account"]): void {
   if ("completed" in escrow.status || "cancelled" in escrow.status) {
     const status = "completed" in escrow.status ? "COMPLETED" : "CANCELLED";
     console.log(
-      `[listener] Job ${jobId} resolved: ${status} — removing from store`,
+      `[listener] Job ${jobId} resolved: ${status} — removing escrow ${pubkey.toBase58()} from store`,
     );
-    store.remove(jobId);
+    // Remove only this escrow — other escrows may share the same jobId
+    // (jobIds are unique per client on-chain, not globally).
+    store.remove(jobId, pubkey);
   }
 }
 
