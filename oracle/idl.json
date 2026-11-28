@@ -1,5 +1,5 @@
 {
-  "address": "52yt1gCbPeiKP4JYjUVKmMJSgBMMcUx8xRGqozMKX2Mu",
+  "address": "C2SY2MDge8KLkbxs4AqDBRTvgmaJ1xrBnNpL1oWciWdH",
   "metadata": {
     "name": "project_mappers",
     "version": "0.1.0",
@@ -151,6 +151,15 @@
         {
           "name": "duration_seconds",
           "type": "i64"
+        },
+        {
+          "name": "spec_hash",
+          "type": {
+            "array": [
+              "u8",
+              32
+            ]
+          }
         }
       ]
     },
@@ -477,6 +486,23 @@
           {
             "name": "deadline",
             "type": "i64"
+          },
+          {
+            "name": "spec_hash",
+            "docs": [
+              "SHA-256 commitment to the job spec (description + acceptance",
+              "criteria) the client agreed to. The oracle refuses to auto-settle",
+              "escrows whose submitted spec does not hash to this value, which",
+              "prevents spec substitution at verification time. All-zero means no",
+              "spec was committed — such escrows can only be settled manually by",
+              "the client or permissionlessly refunded after the deadline."
+            ],
+            "type": {
+              "array": [
+                "u8",
+                32
+              ]
+            }
           }
         ]
       }

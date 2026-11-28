@@ -36,11 +36,17 @@ export function JobCard({ job }: { job: Job }) {
 
         <div className="grid grid-cols-2 gap-y-2 text-xs font-mono">
           <span className="text-muted-foreground/60">Client</span>
-          <span className="text-right text-foreground/80" title={job.clientPubkey}>
+          <span
+            className="text-right text-foreground/80"
+            title={job.clientPubkey}
+          >
             {truncatePubkey(job.clientPubkey)}
           </span>
           <span className="text-muted-foreground/60">Freelancer</span>
-          <span className="text-right text-foreground/80" title={job.freelancerPubkey}>
+          <span
+            className="text-right text-foreground/80"
+            title={job.freelancerPubkey}
+          >
             {truncatePubkey(job.freelancerPubkey)}
           </span>
           <span className="text-muted-foreground/60">Amount</span>
@@ -50,7 +56,9 @@ export function JobCard({ job }: { job: Job }) {
         </div>
 
         <div className="mt-4 pt-3 border-t border-white/[0.06] flex items-center justify-between">
-          <span className="text-[10px] text-muted-foreground/50 font-mono">{formatDate(job.createdAt)}</span>
+          <span className="text-[10px] text-muted-foreground/50 font-mono">
+            {formatDate(job.createdAt)}
+          </span>
           <span className="flex items-center gap-1 text-[11px] text-emerald-400/70 group-hover:text-emerald-400 font-mono transition-colors duration-200">
             View <ArrowUpRight className="w-3 h-3" />
           </span>

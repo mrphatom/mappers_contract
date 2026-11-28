@@ -7,11 +7,15 @@ import {
   beforeAll,
   afterAll,
 } from "vitest";
-import { PublicKey } from "@solana/web3.js";
+import { PublicKey, Keypair } from "@solana/web3.js";
 import BN from "bn.js";
+import nacl from "tweetnacl";
+import bs58 from "bs58";
 import request from "supertest";
 import express, { Request, Response, NextFunction } from "express";
 import { store } from "../store";
+import { verifySubmissionRequest } from "../submitAuth";
+import { computeSpecHash, buildSubmissionMessage } from "../spec";
 import {
   GigEscrow,
   StoredJob,
@@ -21,10 +25,59 @@ import {
 
 // ─── HELPERS ──────────────────────────────────────────────────────────────────
 
+// A real ed25519 keypair stands in for the escrow's freelancer; submissions
+// must be signed by it (the oracle verifies the signature on-chain identity).
+const FREELANCER = Keypair.generate();
+
+const TEST_SPEC = {
+  description: "Build something",
+  acceptanceCriteria: ["Responsive"],
+};
+const TEST_SPEC_HASH = computeSpecHash(
+  TEST_SPEC.description,
+  TEST_SPEC.acceptanceCriteria,
+);
+
+function signSubmission(
+  jobId: string,
+  deliverable: string,
+  deliverableType: string,
+  keypair: Keypair = FREELANCER,
+): string {
+  const message = buildSubmissionMessage({
+    jobId,
+    deliverableType,
+    deliverable,
+  });
+  const signature = nacl.sign.detached(
+    Buffer.from(message, "utf8"),
+    keypair.secretKey,
+  );
+  return bs58.encode(signature);
+}
+
+/** A fully valid /submit body for the default TEST_SPEC. */
+function validSubmitBody(
+  jobId: string,
+  overrides: Record<string, unknown> = {},
+) {
+  const deliverable = "https://example.com";
+  const deliverableType = "url";
+  return {
+    jobId,
+    description: TEST_SPEC.description,
+    acceptanceCriteria: TEST_SPEC.acceptanceCriteria,
+    deliverable,
+    deliverableType,
+    freelancerSignature: signSubmission(jobId, deliverable, deliverableType),
+    ...overrides,
+  };
+}
+
 function makeEscrow(overrides: Partial<GigEscrow> = {}): GigEscrow {
   return {
     client: PublicKey.default,
-    freelancer: PublicKey.default,
+    freelancer: FREELANCER.publicKey,
     oracle: PublicKey.default,
     amount: new BN(2_000_000_000),
     jobId: "http-test-001",
@@ -32,6 +85,7 @@ function makeEscrow(overrides: Partial<GigEscrow> = {}): GigEscrow {
     escrowBump: 255,
     vaultBump: 254,
     deadline: new BN(1_800_000_000),
+    specHash: TEST_SPEC_HASH,
     ...overrides,
   };
 }
@@ -88,13 +142,14 @@ function buildTestApp(
       !Array.isArray(body.acceptanceCriteria) ||
       body.acceptanceCriteria.length === 0 ||
       !body.deliverable ||
-      !body.deliverableType
+      !body.deliverableType ||
+      !body.freelancerSignature
     ) {
       res.status(400).json({
         success: false,
         jobId: body.jobId ?? "",
         error:
-          "Missing required fields: jobId, description, acceptanceCriteria, deliverable, deliverableType",
+          "Missing required fields: jobId, description, acceptanceCriteria, deliverable, deliverableType, freelancerSignature",
       });
       return;
     }
@@ -117,6 +172,16 @@ function buildTestApp(
         jobId: body.jobId,
         error:
           "Job is no longer in Pending state. It has already been resolved.",
+      });
+      return;
+    }
+
+    const auth = verifySubmissionRequest(job, body);
+    if (!auth.ok) {
+      res.status(auth.status).json({
+        success: false,
+        jobId: body.jobId,
+        error: auth.error,
       });
       return;
     }
@@ -250,13 +315,9 @@ describe("HTTP endpoints", () => {
 
     it("returns 400 when acceptanceCriteria is empty", async () => {
       const app = buildTestApp();
-      const res = await request(app).post("/submit").send({
-        jobId: "test",
-        description: "Build something",
-        acceptanceCriteria: [],
-        deliverable: "https://example.com",
-        deliverableType: "url",
-      });
+      const res = await request(app)
+        .post("/submit")
+        .send(validSubmitBody("test", { acceptanceCriteria: [] }));
 
       expect(res.status).toBe(400);
       expect(res.body.success).toBe(false);
@@ -266,13 +327,7 @@ describe("HTTP endpoints", () => {
       const app = buildTestApp();
       const res = await request(app)
         .post("/submit")
-        .send({
-          jobId: "not-in-store",
-          description: "Build something",
-          acceptanceCriteria: ["Responsive"],
-          deliverable: "https://example.com",
-          deliverableType: "url",
-        });
+        .send(validSubmitBody("not-in-store"));
 
       expect(res.status).toBe(404);
       expect(res.body.success).toBe(false);
@@ -289,13 +344,7 @@ describe("HTTP endpoints", () => {
       const app = buildTestApp();
       const res = await request(app)
         .post("/submit")
-        .send({
-          jobId: "completed-job",
-          description: "Build something",
-          acceptanceCriteria: ["Responsive"],
-          deliverable: "https://example.com",
-          deliverableType: "url",
-        });
+        .send(validSubmitBody("completed-job"));
 
       expect(res.status).toBe(409);
       expect(res.body.success).toBe(false);
@@ -336,13 +385,7 @@ describe("HTTP endpoints", () => {
       const app = buildTestApp(mockConsensus, mockRelease);
       const res = await request(app)
         .post("/submit")
-        .send({
-          jobId: "release-me",
-          description: "Build something",
-          acceptanceCriteria: ["Responsive"],
-          deliverable: "https://example.com",
-          deliverableType: "url",
-        });
+        .send(validSubmitBody("release-me"));
 
       expect(res.status).toBe(200);
       expect(res.body.success).toBe(true);
@@ -384,13 +427,7 @@ describe("HTTP endpoints", () => {
       const app = buildTestApp(mockConsensus, undefined, mockCancel);
       const res = await request(app)
         .post("/submit")
-        .send({
-          jobId: "refund-me",
-          description: "Build something",
-          acceptanceCriteria: ["Responsive"],
-          deliverable: "https://example.com",
-          deliverableType: "url",
-        });
+        .send(validSubmitBody("refund-me"));
 
       expect(res.status).toBe(200);
       expect(res.body.success).toBe(true);
@@ -431,13 +468,7 @@ describe("HTTP endpoints", () => {
       const app = buildTestApp(mockConsensus);
       const res = await request(app)
         .post("/submit")
-        .send({
-          jobId: "escalate-me",
-          description: "Build something",
-          acceptanceCriteria: ["Responsive"],
-          deliverable: "https://example.com",
-          deliverableType: "url",
-        });
+        .send(validSubmitBody("escalate-me"));
 
       expect(res.status).toBe(200);
       expect(res.body.success).toBe(true);
@@ -462,13 +493,7 @@ describe("HTTP endpoints", () => {
       const app = buildTestApp(mockConsensus);
       const res = await request(app)
         .post("/submit")
-        .send({
-          jobId: "error-job",
-          description: "Build something",
-          acceptanceCriteria: ["Responsive"],
-          deliverable: "https://example.com",
-          deliverableType: "url",
-        });
+        .send(validSubmitBody("error-job"));
 
       expect(res.status).toBe(500);
       expect(res.body.success).toBe(false);
@@ -489,6 +514,108 @@ describe("HTTP endpoints", () => {
 
       expect(res.status).toBe(400);
       expect(res.body.jobId).toBe("");
+    });
+
+    it("returns 400 when the submitted spec does not match the on-chain commitment", async () => {
+      store.upsert(
+        "spec-mismatch",
+        PublicKey.default,
+        makeEscrow({ jobId: "spec-mismatch" }),
+      );
+
+      const mockConsensus = vi.fn();
+      const app = buildTestApp(mockConsensus);
+      const res = await request(app)
+        .post("/submit")
+        .send(
+          validSubmitBody("spec-mismatch", {
+            // Freelancer tries to substitute an easier spec post-hoc.
+            description: "Say the word hello",
+            acceptanceCriteria: ["Output contains hello"],
+          }),
+        );
+
+      expect(res.status).toBe(400);
+      expect(res.body.error).toContain("spec hash committed on-chain");
+      // The LLM must never be called for an unauthenticated spec.
+      expect(mockConsensus).not.toHaveBeenCalled();
+      store.remove("spec-mismatch");
+    });
+
+    it("returns 403 when the signature is not from the escrow freelancer", async () => {
+      store.upsert(
+        "bad-sig",
+        PublicKey.default,
+        makeEscrow({ jobId: "bad-sig" }),
+      );
+
+      const mockConsensus = vi.fn();
+      const app = buildTestApp(mockConsensus);
+      const res = await request(app)
+        .post("/submit")
+        .send(
+          validSubmitBody("bad-sig", {
+            // Signed by an attacker keypair, not the escrow's freelancer.
+            freelancerSignature: signSubmission(
+              "bad-sig",
+              "https://example.com",
+              "url",
+              Keypair.generate(),
+            ),
+          }),
+        );
+
+      expect(res.status).toBe(403);
+      expect(res.body.error).toContain("freelancerSignature");
+      expect(mockConsensus).not.toHaveBeenCalled();
+      store.remove("bad-sig");
+    });
+
+    it("returns 403 when the signature was made for different content", async () => {
+      store.upsert(
+        "replay-sig",
+        PublicKey.default,
+        makeEscrow({ jobId: "replay-sig" }),
+      );
+
+      const mockConsensus = vi.fn();
+      const app = buildTestApp(mockConsensus);
+      const res = await request(app)
+        .post("/submit")
+        .send(
+          validSubmitBody("replay-sig", {
+            // Valid freelancer signature, but over a different deliverable —
+            // must not authorize this one.
+            freelancerSignature: signSubmission(
+              "replay-sig",
+              "https://example.com/other",
+              "url",
+            ),
+          }),
+        );
+
+      expect(res.status).toBe(403);
+      expect(mockConsensus).not.toHaveBeenCalled();
+      store.remove("replay-sig");
+    });
+
+    it("returns 409 when the escrow has no committed spec hash", async () => {
+      store.upsert(
+        "no-spec",
+        PublicKey.default,
+        makeEscrow({ jobId: "no-spec", specHash: new Uint8Array(32) }),
+      );
+
+      const mockConsensus = vi.fn();
+      const app = buildTestApp(mockConsensus);
+      const res = await request(app)
+        .post("/submit")
+        .send(validSubmitBody("no-spec"));
+
+      expect(res.status).toBe(409);
+      expect(res.body.error).toContain("no committed spec hash");
+      expect(mockConsensus).not.toHaveBeenCalled();
+      store.remove("no-spec");
     });
   });
 });

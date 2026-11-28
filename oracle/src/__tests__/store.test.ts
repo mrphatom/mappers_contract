@@ -16,6 +16,7 @@ function makeEscrow(overrides: Partial<GigEscrow> = {}): GigEscrow {
     escrowBump: 255,
     vaultBump: 254,
     deadline: new BN(1_800_000_000),
+    specHash: new Uint8Array(32).fill(7),
     ...overrides,
   };
 }

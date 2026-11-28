@@ -1,9 +1,23 @@
 import { useState } from "react";
-import { Switch, Route, Router as WouterRouter, Link, useLocation } from "wouter";
+import {
+  Switch,
+  Route,
+  Router as WouterRouter,
+  Link,
+  useLocation,
+} from "wouter";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
-import { Activity, LayoutDashboard, List, PlusCircle, X, Menu, Hexagon } from "lucide-react";
+import {
+  Activity,
+  LayoutDashboard,
+  List,
+  PlusCircle,
+  X,
+  Menu,
+  Hexagon,
+} from "lucide-react";
 import { SolanaWalletProvider } from "@/components/wallet-provider";
 import { WalletButton } from "@/components/wallet-button";
 import NotFound from "@/pages/not-found";
@@ -21,10 +35,10 @@ const queryClient = new QueryClient({
 });
 
 const NAV = [
-  { href: "/",         label: "Dashboard", icon: LayoutDashboard },
-  { href: "/jobs",     label: "All Jobs",  icon: List },
-  { href: "/jobs/new", label: "Create",    icon: PlusCircle },
-  { href: "/oracle",   label: "Oracle",    icon: Activity },
+  { href: "/", label: "Dashboard", icon: LayoutDashboard },
+  { href: "/jobs", label: "All Jobs", icon: List },
+  { href: "/jobs/new", label: "Create", icon: PlusCircle },
+  { href: "/oracle", label: "Oracle", icon: Activity },
 ];
 
 function Logo() {
@@ -33,12 +47,19 @@ function Logo() {
       <div className="relative w-8 h-8 flex items-center justify-center shrink-0">
         <div className="absolute inset-0 bg-gradient-to-br from-emerald-400/20 to-purple-500/20 rounded-xl blur-sm" />
         <div className="relative w-8 h-8 rounded-xl bg-gradient-to-br from-emerald-500 to-emerald-400 flex items-center justify-center shadow-[0_0_16px_rgba(20,241,149,0.3)]">
-          <Hexagon className="w-4 h-4 text-black fill-black/20" strokeWidth={2.5} />
+          <Hexagon
+            className="w-4 h-4 text-black fill-black/20"
+            strokeWidth={2.5}
+          />
         </div>
       </div>
       <div>
-        <div className="font-bold text-[13px] tracking-tight leading-none text-white">Mappers</div>
-        <div className="text-[9px] text-emerald-400/60 font-mono leading-none mt-0.5 uppercase tracking-widest">Protocol</div>
+        <div className="font-bold text-[13px] tracking-tight leading-none text-white">
+          Mappers
+        </div>
+        <div className="text-[9px] text-emerald-400/60 font-mono leading-none mt-0.5 uppercase tracking-widest">
+          Protocol
+        </div>
       </div>
     </div>
   );
@@ -59,7 +80,11 @@ function DesktopSidebar({ location }: { location: string }) {
 
         <nav className="flex-1 py-4 px-3 space-y-1">
           {NAV.map(({ href, label, icon: Icon }) => {
-            const active = location === href || (href === "/jobs" && location.startsWith("/jobs/") && location !== "/jobs/new");
+            const active =
+              location === href ||
+              (href === "/jobs" &&
+                location.startsWith("/jobs/") &&
+                location !== "/jobs/new");
             return (
               <Link
                 key={href}
@@ -70,9 +95,13 @@ function DesktopSidebar({ location }: { location: string }) {
                     : "text-white/40 hover:text-white/80 hover:bg-white/[0.04] border border-transparent"
                 }`}
               >
-                <Icon className={`w-4 h-4 shrink-0 transition-all ${active ? "text-emerald-400" : "group-hover:text-white/70"}`} />
+                <Icon
+                  className={`w-4 h-4 shrink-0 transition-all ${active ? "text-emerald-400" : "group-hover:text-white/70"}`}
+                />
                 {label}
-                {active && <div className="ml-auto w-1.5 h-1.5 rounded-full bg-emerald-400 shadow-[0_0_6px_rgba(20,241,149,0.8)]" />}
+                {active && (
+                  <div className="ml-auto w-1.5 h-1.5 rounded-full bg-emerald-400 shadow-[0_0_6px_rgba(20,241,149,0.8)]" />
+                )}
               </Link>
             );
           })}
@@ -83,9 +112,13 @@ function DesktopSidebar({ location }: { location: string }) {
           <div className="glass rounded-xl px-3 py-2.5 space-y-1">
             <div className="flex items-center gap-1.5">
               <div className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse shadow-[0_0_6px_rgba(20,241,149,0.8)]" />
-              <span className="text-[9px] font-mono text-emerald-400/80 uppercase tracking-widest">Devnet</span>
+              <span className="text-[9px] font-mono text-emerald-400/80 uppercase tracking-widest">
+                Devnet
+              </span>
             </div>
-            <div className="text-[9px] font-mono text-white/30 truncate">52yt1g…KX2Mu</div>
+            <div className="text-[9px] font-mono text-white/30 truncate">
+              52yt1g…KX2Mu
+            </div>
           </div>
         </div>
       </div>
@@ -160,9 +193,11 @@ function MobileDrawer({
         <div className="px-4 py-4 border-t border-white/[0.05] space-y-3">
           <WalletButton />
           <div className="text-[9px] font-mono text-white/30 space-y-0.5">
-            <div className="text-emerald-400/60 font-medium uppercase tracking-widest">Solana Devnet</div>
+            <div className="text-emerald-400/60 font-medium uppercase tracking-widest">
+              Solana Devnet
+            </div>
             <div className="break-all text-[8.5px] leading-relaxed">
-              52yt1gCbPeiKP4JYjUVKmMJSgBMMcUx8xRGqozMKX2Mu
+              C2SY2MDge8KLkbxs4AqDBRTvgmaJ1xrBnNpL1oWciWdH
             </div>
           </div>
         </div>
@@ -184,8 +219,13 @@ function MobileBottomNav({ location }: { location: string }) {
               active ? "text-emerald-400" : "text-white/30 hover:text-white/60"
             }`}
           >
-            <Icon className={`w-5 h-5 transition-all ${active ? "drop-shadow-[0_0_6px_rgba(20,241,149,0.6)]" : ""}`} strokeWidth={active ? 2.5 : 2} />
-            <span className="text-[9px] font-mono uppercase tracking-wider">{label}</span>
+            <Icon
+              className={`w-5 h-5 transition-all ${active ? "drop-shadow-[0_0_6px_rgba(20,241,149,0.6)]" : ""}`}
+              strokeWidth={active ? 2.5 : 2}
+            />
+            <span className="text-[9px] font-mono uppercase tracking-wider">
+              {label}
+            </span>
           </Link>
         );
       })}

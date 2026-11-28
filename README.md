@@ -6,7 +6,7 @@ Mappers is an open-source decentralized escrow protocol for freelance and milest
 
 **Current release:** [v0.1.1](https://github.com/mrphatom/mappers_contract/releases/tag/v0.1.1)
 
-**Program ID (Devnet):** `52yt1gCbPeiKP4JYjUVKmMJSgBMMcUx8xRGqozMKX2Mu`
+**Program ID (Devnet):** `C2SY2MDge8KLkbxs4AqDBRTvgmaJ1xrBnNpL1oWciWdH`
 
 [![CI](https://github.com/mrphatom/mappers_contract/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/mrphatom/mappers_contract/actions/workflows/ci.yml)
 [![Anchor Program](https://github.com/mrphatom/mappers_contract/actions/workflows/anchor.yml/badge.svg?branch=main)](https://github.com/mrphatom/mappers_contract/actions/workflows/anchor.yml)
@@ -207,7 +207,7 @@ The [whitepaper](mappers_whitepaper.md) describes the broader protocol design, e
 
 | Network      | Program ID                                     | Status       |
 | ------------ | ---------------------------------------------- | ------------ |
-| Devnet       | `52yt1gCbPeiKP4JYjUVKmMJSgBMMcUx8xRGqozMKX2Mu` | Live         |
+| Devnet       | `C2SY2MDge8KLkbxs4AqDBRTvgmaJ1xrBnNpL1oWciWdH` | Live         |
 | Mainnet-Beta | TBD                                            | Not deployed |
 
 ## Roadmap

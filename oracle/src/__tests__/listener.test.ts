@@ -7,7 +7,7 @@ vi.mock("../config", () => ({
   config: {
     solana: {
       rpcUrl: "http://localhost:8899",
-      programId: "52yt1gCbPeiKP4JYjUVKmMJSgBMMcUx8xRGqozMKX2Mu",
+      programId: "C2SY2MDge8KLkbxs4AqDBRTvgmaJ1xrBnNpL1oWciWdH",
       oraclePrivateKey: "fake",
     },
     helius: { grpcEndpoint: "fake", apiKey: "fake" },
@@ -60,6 +60,7 @@ function makeGigEscrow(overrides: Partial<GigEscrow> = {}): GigEscrow {
     escrowBump: 255,
     vaultBump: 254,
     deadline: new BN(1_800_000_000),
+    specHash: new Uint8Array(32).fill(7),
     ...overrides,
   };
 }

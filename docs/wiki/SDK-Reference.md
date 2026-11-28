@@ -92,6 +92,12 @@ const txSig = await client.initializeJob({
   amount: new BN(5_000_000_000), // 5 SOL in lamports
   freelancer: new PublicKey("..."), // freelancer wallet
   oracle: new PublicKey("..."), // oracle authority
+  // Commit the job spec on-chain — the oracle only auto-settles
+  // submissions whose spec hashes to this commitment.
+  spec: {
+    description: "Build a landing page with hero section",
+    acceptanceCriteria: ["Responsive design", "Contact form works"],
+  },
 });
 
 console.log("Job initialized:", txSig);
@@ -99,8 +105,10 @@ console.log("Job initialized:", txSig);
 
 **Validations:**
 
-- `jobId` must be <= 32 characters (throws locally if exceeded)
+- `jobId` must be <= 32 bytes (UTF-8; throws locally if exceeded)
 - `amount` must be >= 890,880 lamports (enforced on-chain)
+- `durationSeconds` must be 3,600–15,552,000 (defaults to 7 days)
+- `spec` (or a precomputed `specHash`) commits the job spec on-chain — without it the escrow cannot be resolved by the oracle
 - The signer (from the provider wallet) becomes the `client`
 
 ### Release Payment
@@ -210,9 +218,24 @@ const job = await oracle.getJob("project-alpha-001");
 
 ### Submit a Deliverable
 
-Trigger AI verification for a job:
+Trigger AI verification for a job. Only the escrow's designated freelancer may submit — sign the canonical submission message with the freelancer keypair first:
 
 ```typescript
+import {
+  OracleClient,
+  buildSubmissionMessage,
+  signSubmission,
+} from "@mappers-protocol/sdk";
+
+const oracle = new OracleClient("http://localhost:3001", apiKey);
+
+const message = buildSubmissionMessage({
+  jobId: "project-alpha-001",
+  deliverableType: "url",
+  deliverable: "https://example.com/landing-page",
+});
+const freelancerSignature = signSubmission(freelancerKeypair, message);
+
 const result = await oracle.submitDeliverable({
   jobId: "project-alpha-001",
   description: "Build a landing page with hero section and contact form",
@@ -223,6 +246,7 @@ const result = await oracle.submitDeliverable({
   ],
   deliverable: "https://example.com/landing-page",
   deliverableType: "url",
+  freelancerSignature,
 });
 
 // Returns: {
@@ -287,8 +311,25 @@ interface GigEscrowAccount {
   status: JobStatus;
   escrowBump: number;
   vaultBump: number;
+  deadline: BN; // unix timestamp for refund_after_timeout
+  specHash: Uint8Array; // 32-byte SHA-256 spec commitment (zeros = none)
 }
 ```
+
+### Spec & Submission Helpers (`spec.ts`)
+
+```typescript
+import {
+  computeSpecHash, // SHA-256 commitment — same encoding the oracle uses
+  computeDeliverableHash,
+  buildSubmissionMessage, // canonical string the freelancer signs
+  signSubmission, // Keypair -> base58 ed25519 signature
+  verifySubmissionSignature,
+  isEmptySpecHash,
+} from "@mappers-protocol/sdk";
+```
+
+````
 
 ### JobStatus
 
@@ -310,7 +351,7 @@ import {
 if (isJobPending(escrow.status)) {
   // Job is still active
 }
-```
+````
 
 ### ConsensusOutcome
 
@@ -358,7 +399,14 @@ const txSig = await mappers.initializeJob({
   oracle: new PublicKey("OraclePubkeyHere"),
 });
 
-// Later — submit a deliverable for AI verification
+// Later — the freelancer signs, then submits a deliverable for AI verification
+const message = buildSubmissionMessage({
+  jobId,
+  deliverableType: "url",
+  deliverable: "https://docs.google.com/doc/d/...",
+});
+const freelancerSignature = signSubmission(freelancerKeypair, message);
+
 const result = await oracle.submitDeliverable({
   jobId,
   description: "Write a 500-word blog post about Solana DeFi",
@@ -369,6 +417,7 @@ const result = await oracle.submitDeliverable({
   ],
   deliverable: "https://docs.google.com/doc/d/...",
   deliverableType: "url",
+  freelancerSignature,
 });
 
 console.log("Outcome:", result.outcome);

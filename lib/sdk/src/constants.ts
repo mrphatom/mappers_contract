@@ -1,7 +1,7 @@
 import { PublicKey } from "@solana/web3.js";
 
 export const MAPPERS_PROGRAM_ID = new PublicKey(
-  "52yt1gCbPeiKP4JYjUVKmMJSgBMMcUx8xRGqozMKX2Mu",
+  "C2SY2MDge8KLkbxs4AqDBRTvgmaJ1xrBnNpL1oWciWdH",
 );
 
 export const PDA_SEEDS = {

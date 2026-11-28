@@ -10,7 +10,12 @@ import { assert } from "chai";
 // Generated after `anchor build` — run build before first test run
 import { ProjectMappers } from "../target/types/project_mappers";
 import { deriveEscrowPda, deriveVaultPda } from "../shared/pda";
-import { airdrop, createEscrow, expectAnchorError } from "./helpers";
+import {
+  airdrop,
+  createEscrow,
+  expectAnchorError,
+  TEST_SPEC_HASH,
+} from "./helpers";
 
 // ─── TEST SUITE ──────────────────────────────────────────────────────────────
 
@@ -88,6 +93,11 @@ describe("project_mappers", () => {
         escrow.status,
         { pending: {} },
         "status should be Pending",
+      );
+      assert.deepEqual(
+        Array.from(escrow.specHash ?? []),
+        TEST_SPEC_HASH,
+        "spec_hash must be stored on-chain",
       );
 
       const vaultBalance = await connection.getBalance(vaultPda);

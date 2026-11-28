@@ -3,12 +3,13 @@ import { timingSafeEqual } from "node:crypto";
 import express, { Request, Response, NextFunction } from "express";
 import helmet from "helmet";
 import cors from "cors";
-import rateLimit from "express-rate-limit";
+import rateLimit, { ipKeyGenerator } from "express-rate-limit";
 import { config } from "./config";
 import { store } from "./store";
 import { startListener } from "./listener";
 import { startPoller } from "./poller";
 import { runConsensus } from "./verification";
+import { verifySubmissionRequest } from "./submitAuth";
 import { releasePayment, cancelJob, oracleKeypair } from "./chain";
 import {
   SubmitRequest,
@@ -55,6 +56,27 @@ const limiter = rateLimit({
   message: { error: "Too many requests. Please try again later." },
 });
 app.use(limiter);
+
+// Per-jobId submission throttle. The global IP limiter doesn't stop one
+// client from hammering a single escrow (each attempt costs an LLM call);
+// keying on jobId caps retries per escrow regardless of source IP.
+const submitLimiter = rateLimit({
+  windowMs: 60 * 60 * 1000, // 1 hour
+  limit: 20,
+  standardHeaders: true,
+  legacyHeaders: false,
+  keyGenerator: (req) => {
+    const jobId = (req.body as SubmitRequest | undefined)?.jobId;
+    return typeof jobId === "string" && jobId.length > 0
+      ? `job:${jobId}`
+      : ipKeyGenerator(req.ip ?? "");
+  },
+  message: {
+    success: false,
+    jobId: "",
+    error: "Too many submissions for this job. Please try again later.",
+  },
+});
 
 // ─── API KEY AUTH MIDDLEWARE ──────────────────────────────────────────────────
 
@@ -128,205 +150,227 @@ app.get("/jobs/:jobId", requireApiKey, (req: Request, res: Response) => {
 
 // ─── SUBMIT DELIVERABLE ───────────────────────────────────────────────────────
 
-app.post("/submit", requireApiKey, async (req: Request, res: Response) => {
-  const body = req.body as SubmitRequest;
+app.post(
+  "/submit",
+  requireApiKey,
+  submitLimiter,
+  async (req: Request, res: Response) => {
+    const body = req.body as SubmitRequest;
 
-  // Strict type validation — non-string fields must not reach the prompt
-  // builder or the store lookup.
-  if (
-    typeof body.jobId !== "string" ||
-    !body.jobId ||
-    typeof body.description !== "string" ||
-    !body.description ||
-    !Array.isArray(body.acceptanceCriteria) ||
-    body.acceptanceCriteria.length === 0 ||
-    !body.acceptanceCriteria.every((c) => typeof c === "string") ||
-    typeof body.deliverable !== "string" ||
-    !body.deliverable ||
-    typeof body.deliverableType !== "string"
-  ) {
-    res.status(400).json({
-      success: false,
-      jobId: typeof body.jobId === "string" ? body.jobId : "",
-      error:
-        "Missing required fields: jobId, description, acceptanceCriteria, deliverable, deliverableType",
-    } satisfies SubmitResponse);
-    return;
-  }
+    // Strict type validation — non-string fields must not reach the prompt
+    // builder or the store lookup.
+    if (
+      typeof body.jobId !== "string" ||
+      !body.jobId ||
+      typeof body.description !== "string" ||
+      !body.description ||
+      !Array.isArray(body.acceptanceCriteria) ||
+      body.acceptanceCriteria.length === 0 ||
+      !body.acceptanceCriteria.every((c) => typeof c === "string") ||
+      typeof body.deliverable !== "string" ||
+      !body.deliverable ||
+      typeof body.deliverableType !== "string" ||
+      typeof body.freelancerSignature !== "string" ||
+      !body.freelancerSignature
+    ) {
+      res.status(400).json({
+        success: false,
+        jobId: typeof body.jobId === "string" ? body.jobId : "",
+        error:
+          "Missing required fields: jobId, description, acceptanceCriteria, deliverable, deliverableType, freelancerSignature",
+      } satisfies SubmitResponse);
+      return;
+    }
 
-  const matches = store.getAll(body.jobId);
+    const matches = store.getAll(body.jobId);
 
-  if (matches.length === 0) {
-    console.warn(`[submit] Job ${body.jobId} not found in oracle store`);
+    if (matches.length === 0) {
+      console.warn(`[submit] Job ${body.jobId} not found in oracle store`);
 
-    res.status(404).json({
-      success: false,
+      res.status(404).json({
+        success: false,
+        jobId: body.jobId,
+        error:
+          "Job not found. Either the job does not exist, has already been resolved, or the oracle has not yet detected the on-chain event. If just initialized, wait a few seconds and retry.",
+      } satisfies SubmitResponse);
+      return;
+    }
+
+    if (matches.length > 1) {
+      // jobIds are unique per client on-chain, not globally — refuse to guess
+      // which escrow a submission belongs to.
+      res.status(409).json({
+        success: false,
+        jobId: body.jobId,
+        error: `Ambiguous jobId: ${matches.length} escrows share it. This oracle cannot determine which escrow the submission targets.`,
+      } satisfies SubmitResponse);
+      return;
+    }
+
+    const job = matches[0];
+
+    // This oracle can only settle escrows that name its own key as oracle.
+    // release_payment/cancel_job would fail on-chain otherwise; fail fast with
+    // a clear error instead.
+    if (!job.escrow.oracle.equals(oracleKeypair.publicKey)) {
+      res.status(409).json({
+        success: false,
+        jobId: body.jobId,
+        error:
+          "This escrow designates a different oracle key. It must be resolved by that oracle or permissionlessly refunded after its deadline.",
+      } satisfies SubmitResponse);
+      return;
+    }
+
+    if (!("pending" in job.escrow.status)) {
+      res.status(409).json({
+        success: false,
+        jobId: body.jobId,
+        error:
+          "Job is no longer in Pending state. It has already been resolved.",
+      } satisfies SubmitResponse);
+      return;
+    }
+
+    // Input length validation to prevent prompt injection and memory abuse
+    const MAX_DELIVERABLE_LENGTH = 50_000;
+    const MAX_DESCRIPTION_LENGTH = 5_000;
+    const MAX_CRITERIA_LENGTH = 2_000;
+
+    if (body.deliverable.length > MAX_DELIVERABLE_LENGTH) {
+      res.status(400).json({
+        success: false,
+        jobId: body.jobId,
+        error: `Deliverable exceeds maximum length of ${MAX_DELIVERABLE_LENGTH} characters`,
+      } satisfies SubmitResponse);
+      return;
+    }
+
+    if (body.description.length > MAX_DESCRIPTION_LENGTH) {
+      res.status(400).json({
+        success: false,
+        jobId: body.jobId,
+        error: `Description exceeds maximum length of ${MAX_DESCRIPTION_LENGTH} characters`,
+      } satisfies SubmitResponse);
+      return;
+    }
+
+    if (body.acceptanceCriteria.some((c) => c.length > MAX_CRITERIA_LENGTH)) {
+      res.status(400).json({
+        success: false,
+        jobId: body.jobId,
+        error: `Each acceptance criterion must be under ${MAX_CRITERIA_LENGTH} characters`,
+      } satisfies SubmitResponse);
+      return;
+    }
+
+    const VALID_DELIVERABLE_TYPES = ["url", "ipfs", "text", "json"] as const;
+    if (
+      !VALID_DELIVERABLE_TYPES.includes(
+        body.deliverableType as (typeof VALID_DELIVERABLE_TYPES)[number],
+      )
+    ) {
+      res.status(400).json({
+        success: false,
+        jobId: body.jobId,
+        error: `Invalid deliverableType. Must be one of: ${VALID_DELIVERABLE_TYPES.join(", ")}`,
+      } satisfies SubmitResponse);
+      return;
+    }
+
+    // ── SPEC COMMITMENT + SUBMITTER AUTH ─────────────────────────────────────
+    // The submitted spec must hash to the commitment stored on-chain, and the
+    // request must carry a valid ed25519 signature from the escrow's
+    // designated freelancer — checked before any LLM call or settlement.
+    const auth = verifySubmissionRequest(job, body);
+    if (!auth.ok) {
+      res.status(auth.status).json({
+        success: false,
+        jobId: body.jobId,
+        error: auth.error,
+      } satisfies SubmitResponse);
+      return;
+    }
+
+    const artifact: SubmissionArtifact = {
       jobId: body.jobId,
-      error:
-        "Job not found. Either the job does not exist, has already been resolved, or the oracle has not yet detected the on-chain event. If just initialized, wait a few seconds and retry.",
-    } satisfies SubmitResponse);
-    return;
-  }
+      description: body.description,
+      acceptanceCriteria: body.acceptanceCriteria,
+      deliverable: body.deliverable,
+      deliverableType: body.deliverableType,
+      submittedAt: Date.now(),
+    };
 
-  if (matches.length > 1) {
-    // jobIds are unique per client on-chain, not globally — refuse to guess
-    // which escrow a submission belongs to.
-    res.status(409).json({
-      success: false,
-      jobId: body.jobId,
-      error: `Ambiguous jobId: ${matches.length} escrows share it. This oracle cannot determine which escrow the submission targets.`,
-    } satisfies SubmitResponse);
-    return;
-  }
+    console.log(`[submit] Starting verification for job: ${body.jobId}`);
 
-  const job = matches[0];
+    let outcome: ConsensusOutcome;
+    let txSig: string | undefined;
 
-  // This oracle can only settle escrows that name its own key as oracle.
-  // release_payment/cancel_job would fail on-chain otherwise; fail fast with
-  // a clear error instead.
-  if (!job.escrow.oracle.equals(oracleKeypair.publicKey)) {
-    res.status(409).json({
-      success: false,
-      jobId: body.jobId,
-      error:
-        "This escrow designates a different oracle key. It must be resolved by that oracle or permissionlessly refunded after its deadline.",
-    } satisfies SubmitResponse);
-    return;
-  }
+    try {
+      const result = await runConsensus(job, artifact);
+      outcome = result.outcome;
 
-  if (!("pending" in job.escrow.status)) {
-    res.status(409).json({
-      success: false,
-      jobId: body.jobId,
-      error: "Job is no longer in Pending state. It has already been resolved.",
-    } satisfies SubmitResponse);
-    return;
-  }
+      console.log(`[submit] Consensus: ${outcome} | ${result.reasoning}`);
 
-  // Input length validation to prevent prompt injection and memory abuse
-  const MAX_DELIVERABLE_LENGTH = 50_000;
-  const MAX_DESCRIPTION_LENGTH = 5_000;
-  const MAX_CRITERIA_LENGTH = 2_000;
+      if (outcome === "RELEASE") {
+        txSig = await releasePayment(job);
+        store.remove(body.jobId, job.escrowPubkey);
+        console.log(`[submit] Payment released. tx: ${txSig}`);
+      } else if (outcome === "REFUND") {
+        txSig = await cancelJob(job);
+        store.remove(body.jobId, job.escrowPubkey);
+        console.log(`[submit] Job cancelled, refund issued. tx: ${txSig}`);
+      } else {
+        // ESCALATE — log for human review, do not execute on-chain
+        console.warn(
+          `[submit] ESCALATE: Job ${body.jobId} requires human arbitration.`,
+        );
+        console.warn(
+          `         Gemini: ${result.geminiVerdict.verdict} (${result.geminiVerdict.confidence.toFixed(2)})`,
+        );
+        console.warn(
+          `         Claude: ${result.claudeVerdict.verdict} (${result.claudeVerdict.confidence.toFixed(2)})`,
+        );
 
-  if (body.deliverable.length > MAX_DELIVERABLE_LENGTH) {
-    res.status(400).json({
-      success: false,
-      jobId: body.jobId,
-      error: `Deliverable exceeds maximum length of ${MAX_DELIVERABLE_LENGTH} characters`,
-    } satisfies SubmitResponse);
-    return;
-  }
+        if (config.sentry.enabled) {
+          Sentry.captureMessage(`Oracle escalation: job ${body.jobId}`, {
+            level: "warning",
+            extra: {
+              jobId: body.jobId,
+              gemini: result.geminiVerdict,
+              claude: result.claudeVerdict,
+            },
+          });
+        }
+      }
 
-  if (body.description.length > MAX_DESCRIPTION_LENGTH) {
-    res.status(400).json({
-      success: false,
-      jobId: body.jobId,
-      error: `Description exceeds maximum length of ${MAX_DESCRIPTION_LENGTH} characters`,
-    } satisfies SubmitResponse);
-    return;
-  }
-
-  if (body.acceptanceCriteria.some((c) => c.length > MAX_CRITERIA_LENGTH)) {
-    res.status(400).json({
-      success: false,
-      jobId: body.jobId,
-      error: `Each acceptance criterion must be under ${MAX_CRITERIA_LENGTH} characters`,
-    } satisfies SubmitResponse);
-    return;
-  }
-
-  const VALID_DELIVERABLE_TYPES = ["url", "ipfs", "text", "json"] as const;
-  if (
-    !VALID_DELIVERABLE_TYPES.includes(
-      body.deliverableType as (typeof VALID_DELIVERABLE_TYPES)[number],
-    )
-  ) {
-    res.status(400).json({
-      success: false,
-      jobId: body.jobId,
-      error: `Invalid deliverableType. Must be one of: ${VALID_DELIVERABLE_TYPES.join(", ")}`,
-    } satisfies SubmitResponse);
-    return;
-  }
-
-  const artifact: SubmissionArtifact = {
-    jobId: body.jobId,
-    description: body.description,
-    acceptanceCriteria: body.acceptanceCriteria,
-    deliverable: body.deliverable,
-    deliverableType: body.deliverableType,
-    submittedAt: Date.now(),
-  };
-
-  console.log(`[submit] Starting verification for job: ${body.jobId}`);
-
-  let outcome: ConsensusOutcome;
-  let txSig: string | undefined;
-
-  try {
-    const result = await runConsensus(job, artifact);
-    outcome = result.outcome;
-
-    console.log(`[submit] Consensus: ${outcome} | ${result.reasoning}`);
-
-    if (outcome === "RELEASE") {
-      txSig = await releasePayment(job);
-      store.remove(body.jobId, job.escrowPubkey);
-      console.log(`[submit] Payment released. tx: ${txSig}`);
-    } else if (outcome === "REFUND") {
-      txSig = await cancelJob(job);
-      store.remove(body.jobId, job.escrowPubkey);
-      console.log(`[submit] Job cancelled, refund issued. tx: ${txSig}`);
-    } else {
-      // ESCALATE — log for human review, do not execute on-chain
-      console.warn(
-        `[submit] ESCALATE: Job ${body.jobId} requires human arbitration.`,
-      );
-      console.warn(
-        `         Gemini: ${result.geminiVerdict.verdict} (${result.geminiVerdict.confidence.toFixed(2)})`,
-      );
-      console.warn(
-        `         Claude: ${result.claudeVerdict.verdict} (${result.claudeVerdict.confidence.toFixed(2)})`,
+      res.json({
+        success: true,
+        jobId: body.jobId,
+        outcome,
+        txSig,
+      } satisfies SubmitResponse);
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : String(err);
+      console.error(
+        `[submit] Verification/execution error for job ${body.jobId}:`,
+        message,
       );
 
       if (config.sentry.enabled) {
-        Sentry.captureMessage(`Oracle escalation: job ${body.jobId}`, {
-          level: "warning",
-          extra: {
-            jobId: body.jobId,
-            gemini: result.geminiVerdict,
-            claude: result.claudeVerdict,
-          },
-        });
+        Sentry.captureException(err);
       }
+
+      res.status(500).json({
+        success: false,
+        jobId: body.jobId,
+        error: config.isDev
+          ? `Internal oracle error: ${message}`
+          : "Internal oracle error. Please try again later.",
+      } satisfies SubmitResponse);
     }
-
-    res.json({
-      success: true,
-      jobId: body.jobId,
-      outcome,
-      txSig,
-    } satisfies SubmitResponse);
-  } catch (err: unknown) {
-    const message = err instanceof Error ? err.message : String(err);
-    console.error(
-      `[submit] Verification/execution error for job ${body.jobId}:`,
-      message,
-    );
-
-    if (config.sentry.enabled) {
-      Sentry.captureException(err);
-    }
-
-    res.status(500).json({
-      success: false,
-      jobId: body.jobId,
-      error: config.isDev
-        ? `Internal oracle error: ${message}`
-        : "Internal oracle error. Please try again later.",
-    } satisfies SubmitResponse);
-  }
-});
+  },
+);
 
 // ─── FALLBACK ERROR HANDLER ───────────────────────────────────────────────────
 

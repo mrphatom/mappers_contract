@@ -25,16 +25,51 @@ import { BN } from "@coral-xyz/anchor";
 import * as fs from "fs";
 import * as path from "path";
 import { deriveEscrowPda, deriveVaultPda } from "../shared/pda";
+import {
+  computeSpecHash,
+  signSubmission,
+  buildSubmissionMessage,
+} from "../lib/sdk/src/spec";
 
 // ─── CONFIG ──────────────────────────────────────────────────────────────────
 
-const RPC_URL       = process.env.SOLANA_RPC_URL || "https://api.devnet.solana.com";
-const ORACLE_URL    = process.env.ORACLE_URL      || "http://localhost:3001";
-const PROGRAM_ID    = new PublicKey("52yt1gCbPeiKP4JYjUVKmMJSgBMMcUx8xRGqozMKX2Mu");
-const JOB_AMOUNT    = new BN(0.01 * LAMPORTS_PER_SOL); // 0.01 SOL — minimal devnet test
-const JOB_ID        = `e2e-test-${Date.now()}`;
-const POLL_INTERVAL = 3000;  // ms between oracle polls
-const MAX_POLLS     = 20;    // 60 second timeout
+const RPC_URL = process.env.SOLANA_RPC_URL || "https://api.devnet.solana.com";
+const ORACLE_URL = process.env.ORACLE_URL || "http://localhost:3001";
+const PROGRAM_ID = new PublicKey(
+  "C2SY2MDge8KLkbxs4AqDBRTvgmaJ1xrBnNpL1oWciWdH",
+);
+const JOB_AMOUNT = new BN(0.01 * LAMPORTS_PER_SOL); // 0.01 SOL — minimal devnet test
+const JOB_ID = `e2e-test-${Date.now()}`;
+const POLL_INTERVAL = 3000; // ms between oracle polls
+const MAX_POLLS = 20; // 60 second timeout
+
+// The job spec — committed on-chain as a SHA-256 hash at initialize_job and
+// re-verified by the oracle at /submit. Both sides must use these exact
+// strings or spec verification fails.
+const JOB_SPEC = {
+  description:
+    "Write a TypeScript function that takes an array of numbers and returns their sum.",
+  acceptanceCriteria: [
+    "Function must be written in TypeScript",
+    "Function must accept an array of numbers as its only parameter",
+    "Function must return a number",
+    "Function must correctly compute the sum",
+  ],
+};
+const JOB_SPEC_HASH = computeSpecHash(
+  JOB_SPEC.description,
+  JOB_SPEC.acceptanceCriteria,
+);
+const DELIVERABLE = `
+function sumArray(numbers: number[]): number {
+  return numbers.reduce((acc, n) => acc + n, 0);
+}
+
+// Tests
+console.log(sumArray([1, 2, 3]));       // 6
+console.log(sumArray([10, -5, 3]));     // 8
+console.log(sumArray([]));              // 0
+`.trim();
 
 // ─── KEYPAIR LOADER ───────────────────────────────────────────────────────────
 
@@ -48,7 +83,7 @@ function loadKeypair(envKey: string, fileFallback: string): Keypair {
     return Keypair.fromSecretKey(Uint8Array.from(raw));
   }
   throw new Error(
-    `Could not load keypair. Set env var ${envKey} or provide file at ${fileFallback}`
+    `Could not load keypair. Set env var ${envKey} or provide file at ${fileFallback}`,
   );
 }
 
@@ -76,36 +111,33 @@ async function checkJobInOracle(jobId: string): Promise<boolean> {
   }
 }
 
-async function submitToOracle(jobId: string): Promise<{
+async function submitToOracle(
+  jobId: string,
+  freelancer: Keypair,
+): Promise<{
   success: boolean;
   outcome?: string;
   txSig?: string;
   error?: string;
 }> {
+  const freelancerSignature = signSubmission(
+    freelancer,
+    buildSubmissionMessage({
+      jobId,
+      deliverableType: "text",
+      deliverable: DELIVERABLE,
+    }),
+  );
   const res = await fetch(`${ORACLE_URL}/submit`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
       jobId,
-      description:
-        "Write a TypeScript function that takes an array of numbers and returns their sum.",
-      acceptanceCriteria: [
-        "Function must be written in TypeScript",
-        "Function must accept an array of numbers as its only parameter",
-        "Function must return a number",
-        "Function must correctly compute the sum",
-      ],
-      deliverable: `
-function sumArray(numbers: number[]): number {
-  return numbers.reduce((acc, n) => acc + n, 0);
-}
-
-// Tests
-console.log(sumArray([1, 2, 3]));       // 6
-console.log(sumArray([10, -5, 3]));     // 8
-console.log(sumArray([]));              // 0
-      `.trim(),
+      description: JOB_SPEC.description,
+      acceptanceCriteria: JOB_SPEC.acceptanceCriteria,
+      deliverable: DELIVERABLE,
       deliverableType: "text",
+      freelancerSignature,
     }),
   });
 
@@ -126,11 +158,11 @@ async function main() {
   // 1. Load keypairs
   const clientKeypair = loadKeypair(
     "CLIENT_PRIVATE_KEY",
-    path.join(process.env.HOME || "~", ".config/solana/id.json")
+    path.join(process.env.HOME || "~", ".config/solana/id.json"),
   );
   const oracleKeypair = loadKeypair(
     "ORACLE_PRIVATE_KEY",
-    "./oracle-keypair.json"
+    "./oracle-keypair.json",
   );
 
   console.log(`\n📋 Test Config`);
@@ -143,15 +175,17 @@ async function main() {
   console.log(`\n⏳ Checking oracle at ${ORACLE_URL}...`);
   const oracleUp = await checkOracleHealth();
   if (!oracleUp) {
-    console.error("❌ Oracle is not running. Start it with: cd oracle && npm run dev");
+    console.error(
+      "❌ Oracle is not running. Start it with: cd oracle && npm run dev",
+    );
     process.exit(1);
   }
   console.log("✅ Oracle is up");
 
   // 3. Set up Anchor program
   const connection = new Connection(RPC_URL, "confirmed");
-  const wallet     = new anchor.Wallet(clientKeypair);
-  const provider   = new anchor.AnchorProvider(connection, wallet, {
+  const wallet = new anchor.Wallet(clientKeypair);
+  const provider = new anchor.AnchorProvider(connection, wallet, {
     commitment: "confirmed",
   });
 
@@ -162,17 +196,29 @@ async function main() {
 
   // 4. Check client balance
   const balance = await connection.getBalance(clientKeypair.publicKey);
-  console.log(`\n💰 Client balance: ${(balance / LAMPORTS_PER_SOL).toFixed(4)} SOL`);
+  console.log(
+    `\n💰 Client balance: ${(balance / LAMPORTS_PER_SOL).toFixed(4)} SOL`,
+  );
   if (balance < JOB_AMOUNT.toNumber() + 0.01 * LAMPORTS_PER_SOL) {
     console.error("❌ Insufficient balance. Airdrop some devnet SOL:");
-    console.error(`   solana airdrop 1 ${clientKeypair.publicKey.toBase58()} --url devnet`);
+    console.error(
+      `   solana airdrop 1 ${clientKeypair.publicKey.toBase58()} --url devnet`,
+    );
     process.exit(1);
   }
 
   // 5. Create escrow on-chain
   const freelancer = Keypair.generate(); // random for test
-  const [escrowPda] = deriveEscrowPda(clientKeypair.publicKey, JOB_ID, PROGRAM_ID);
-  const [vaultPda]  = deriveVaultPda(clientKeypair.publicKey, JOB_ID, PROGRAM_ID);
+  const [escrowPda] = deriveEscrowPda(
+    clientKeypair.publicKey,
+    JOB_ID,
+    PROGRAM_ID,
+  );
+  const [vaultPda] = deriveVaultPda(
+    clientKeypair.publicKey,
+    JOB_ID,
+    PROGRAM_ID,
+  );
 
   console.log(`\n📝 Creating escrow on devnet...`);
   console.log(`   Escrow PDA: ${escrowPda.toBase58()}`);
@@ -180,13 +226,18 @@ async function main() {
 
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const initTx = await (program.methods as any)
-    .initializeJob(JOB_ID, JOB_AMOUNT)
+    .initializeJob(
+      JOB_ID,
+      JOB_AMOUNT,
+      new BN(7 * 24 * 3600), // 7-day settlement window
+      Array.from(JOB_SPEC_HASH),
+    )
     .accounts({
-      client:        clientKeypair.publicKey,
-      freelancer:    freelancer.publicKey,
-      oracle:        oracleKeypair.publicKey,
+      client: clientKeypair.publicKey,
+      freelancer: freelancer.publicKey,
+      oracle: oracleKeypair.publicKey,
       escrowAccount: escrowPda,
-      vaultAccount:  vaultPda,
+      vaultAccount: vaultPda,
       systemProgram: SystemProgram.programId,
     })
     .signers([clientKeypair])
@@ -216,14 +267,16 @@ async function main() {
   console.log(`\n🤖 Submitting deliverable for AI verification...`);
   console.log("   Running Gemini + Claude consensus pipeline...");
 
-  const result = await submitToOracle(JOB_ID);
+  const result = await submitToOracle(JOB_ID, freelancer);
 
   console.log(`\n📊 Verification Result`);
   console.log(`   Success:  ${result.success}`);
   console.log(`   Outcome:  ${result.outcome}`);
 
   if (result.txSig) {
-    console.log(`   Tx:       https://explorer.solana.com/tx/${result.txSig}?cluster=devnet`);
+    console.log(
+      `   Tx:       https://explorer.solana.com/tx/${result.txSig}?cluster=devnet`,
+    );
   }
   if (result.error) {
     console.log(`   Error:    ${result.error}`);
