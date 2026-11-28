@@ -65,18 +65,18 @@ mappers_contract/
 
 ## Technology Stack
 
-| Layer                   | Technology                                              |
-| ----------------------- | ------------------------------------------------------- |
-| Smart contract          | Rust, Anchor program crate 0.30.1                       |
-| Solana tooling          | Solana 1.18-compatible toolchain; Anchor CLI in CI      |
-| TypeScript client/tests | `@coral-xyz/anchor` 0.32.1, TypeScript, ts-mocha        |
-| API server              | Express 5, Drizzle ORM, PostgreSQL, Pino                |
-| Frontend                | Vite, React 19, TanStack Query, Tailwind CSS, shadcn/ui |
-| Oracle runtime          | Node.js, Helius Yellowstone gRPC, Vitest                |
-| Verification models     | Google Gemini API and Anthropic Claude API              |
-| Package manager         | pnpm 11 workspaces                                      |
-| Security tooling        | `cargo audit`, `pnpm audit`, CodeQL, Dependabot         |
-| License                 | MIT                                                     |
+| Layer                   | Technology                                                |
+| ----------------------- | --------------------------------------------------------- |
+| Smart contract          | Rust, Anchor program crate 0.30.1                         |
+| Solana tooling          | Solana 1.18-compatible toolchain; Anchor CLI in CI        |
+| TypeScript client/tests | `@coral-xyz/anchor` 0.32.1, TypeScript, ts-mocha          |
+| API server              | Express 5, Drizzle ORM, PostgreSQL, Pino                  |
+| Frontend                | Vite, React 19, TanStack Query, Tailwind CSS, shadcn/ui   |
+| Oracle runtime          | Node.js, Yellowstone gRPC (optional) + RPC poller, Vitest |
+| Verification models     | Google Gemini API and Anthropic Claude API                |
+| Package manager         | pnpm 11 workspaces                                        |
+| Security tooling        | `cargo audit`, `pnpm audit`, CodeQL, Dependabot           |
+| License                 | MIT                                                       |
 
 ## Getting Started
 
@@ -171,7 +171,7 @@ The program uses separate state and vault PDAs, stores canonical bumps, enforces
 
 ## Oracle Consensus
 
-The Oracle exposes a Node.js service for job tracking, artifact submission, and verification. It listens to the configured Helius Yellowstone gRPC endpoint and uses the program IDL to interpret escrow activity. The verification implementation remains a dual-model policy: Gemini and Claude produce independent structured verdicts, and divergent or sub-threshold outcomes are not automatically settled.
+The Oracle exposes a Node.js service for job tracking, artifact submission, and verification. It detects escrow activity through an optional Helius Yellowstone gRPC stream plus an always-on RPC reconciler poller (`getProgramAccounts` every `ORACLE_POLL_INTERVAL_SECONDS`, default 30s) that heals missed events and restarts; the pending-job store is persisted to disk (`ORACLE_STORE_PATH`). It uses the program IDL to interpret escrow accounts. The verification implementation remains a dual-model policy: Gemini and Claude produce independent structured verdicts, and divergent or sub-threshold outcomes are not automatically settled.
 
 The protected consensus implementation is `oracle/src/verification.ts`. Model credentials are supplied only through environment variables; no credentials belong in the repository.
 
@@ -214,7 +214,7 @@ The [whitepaper](mappers_whitepaper.md) describes the broader protocol design, e
 
 - [x] Anchor escrow program with dual PDA architecture.
 - [x] Devnet deployment.
-- [x] Oracle middleware with Helius streaming and dual-model verification.
+- [x] Oracle middleware with gRPC/RPC job detection, persistent job store, and dual-model verification.
 - [x] TypeScript SDK.
 - [x] Express 5 REST API and Drizzle database layer.
 - [x] React dashboard and generated API client libraries.

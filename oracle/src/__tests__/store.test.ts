@@ -15,6 +15,7 @@ function makeEscrow(overrides: Partial<GigEscrow> = {}): GigEscrow {
     status: { pending: {} },
     escrowBump: 255,
     vaultBump: 254,
+    deadline: new BN(1_800_000_000),
     ...overrides,
   };
 }
@@ -79,7 +80,7 @@ describe("JobStore", () => {
       const secondDetectedAt = store.get("job-upsert-2")!.detectedAt;
       expect(secondDetectedAt).toBe(firstDetectedAt);
       expect(store.get("job-upsert-2")!.escrow.amount.toString()).toBe(
-        "5000000000"
+        "5000000000",
       );
 
       store.remove("job-upsert-2");
@@ -143,7 +144,7 @@ describe("JobStore", () => {
       store.upsert(
         "job-hp-1",
         escrowPubkey,
-        makeEscrow({ jobId: "job-hp-1", status: { pending: {} } })
+        makeEscrow({ jobId: "job-hp-1", status: { pending: {} } }),
       );
       expect(store.hasPending("job-hp-1")).toBe(true);
       store.remove("job-hp-1");
@@ -153,7 +154,7 @@ describe("JobStore", () => {
       store.upsert(
         "job-hp-2",
         escrowPubkey,
-        makeEscrow({ jobId: "job-hp-2", status: { completed: {} } })
+        makeEscrow({ jobId: "job-hp-2", status: { completed: {} } }),
       );
       expect(store.hasPending("job-hp-2")).toBe(false);
       store.remove("job-hp-2");
@@ -163,7 +164,7 @@ describe("JobStore", () => {
       store.upsert(
         "job-hp-3",
         escrowPubkey,
-        makeEscrow({ jobId: "job-hp-3", status: { cancelled: {} } })
+        makeEscrow({ jobId: "job-hp-3", status: { cancelled: {} } }),
       );
       expect(store.hasPending("job-hp-3")).toBe(false);
       store.remove("job-hp-3");
@@ -181,17 +182,17 @@ describe("JobStore", () => {
       store.upsert(
         "ap-1",
         escrowPubkey,
-        makeEscrow({ jobId: "ap-1", status: { pending: {} } })
+        makeEscrow({ jobId: "ap-1", status: { pending: {} } }),
       );
       store.upsert(
         "ap-2",
         escrowPubkey,
-        makeEscrow({ jobId: "ap-2", status: { completed: {} } })
+        makeEscrow({ jobId: "ap-2", status: { completed: {} } }),
       );
       store.upsert(
         "ap-3",
         escrowPubkey,
-        makeEscrow({ jobId: "ap-3", status: { pending: {} } })
+        makeEscrow({ jobId: "ap-3", status: { pending: {} } }),
       );
 
       const pending = store.allPending();
@@ -208,7 +209,7 @@ describe("JobStore", () => {
       store.upsert(
         "ap-4",
         escrowPubkey,
-        makeEscrow({ jobId: "ap-4", status: { completed: {} } })
+        makeEscrow({ jobId: "ap-4", status: { completed: {} } }),
       );
       expect(store.allPending()).toHaveLength(0);
       store.remove("ap-4");
@@ -226,12 +227,12 @@ describe("JobStore", () => {
       store.upsert(
         "sz-1",
         escrowPubkey,
-        makeEscrow({ jobId: "sz-1", status: { pending: {} } })
+        makeEscrow({ jobId: "sz-1", status: { pending: {} } }),
       );
       store.upsert(
         "sz-2",
         escrowPubkey,
-        makeEscrow({ jobId: "sz-2", status: { completed: {} } })
+        makeEscrow({ jobId: "sz-2", status: { completed: {} } }),
       );
       expect(store.size()).toBe(2);
 

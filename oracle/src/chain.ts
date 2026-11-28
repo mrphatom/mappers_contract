@@ -3,7 +3,7 @@ import { PublicKey, Keypair, SystemProgram, Connection } from "@solana/web3.js";
 import bs58 from "bs58";
 import { config } from "./config";
 import { GigEscrow, StoredJob } from "./types";
-import { deriveVaultPda } from "./utils";
+import { deriveVaultPda, normalizeGigEscrow } from "./utils";
 
 // ─── PROGRAM SETUP ────────────────────────────────────────────────────────────
 
@@ -20,7 +20,7 @@ function loadOracleKeypair(): Keypair {
   } catch (err: unknown) {
     const message = err instanceof Error ? err.message : String(err);
     throw new Error(
-      `ORACLE_PRIVATE_KEY decoded but is not a valid Solana secret key (${decoded.length} bytes): ${message}`
+      `ORACLE_PRIVATE_KEY decoded but is not a valid Solana secret key (${decoded.length} bytes): ${message}`,
     );
   }
 }
@@ -30,9 +30,9 @@ const idl = require("../idl.json");
 
 function buildProgram() {
   const oracleKeypair = loadOracleKeypair();
-  const connection    = new Connection(config.solana.rpcUrl, "confirmed");
-  const wallet        = new anchor.Wallet(oracleKeypair);
-  const provider      = new anchor.AnchorProvider(connection, wallet, {
+  const connection = new Connection(config.solana.rpcUrl, "confirmed");
+  const wallet = new anchor.Wallet(oracleKeypair);
+  const provider = new anchor.AnchorProvider(connection, wallet, {
     commitment: "confirmed",
     preflightCommitment: "confirmed",
   });
@@ -53,12 +53,14 @@ const programId = new PublicKey(config.solana.programId);
 export async function fetchEscrow(escrowPubkey: PublicKey): Promise<GigEscrow> {
   try {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const escrow = await (program.account as any).gigEscrow.fetch(escrowPubkey) as GigEscrow;
-    return escrow;
+    const raw = (await (program.account as any).gigEscrow.fetch(
+      escrowPubkey,
+    )) as Parameters<typeof normalizeGigEscrow>[0];
+    return normalizeGigEscrow(raw);
   } catch (err: unknown) {
     const message = err instanceof Error ? err.message : String(err);
     throw new Error(
-      `Failed to fetch escrow account ${escrowPubkey.toBase58()}: ${message}`
+      `Failed to fetch escrow account ${escrowPubkey.toBase58()}: ${message}`,
     );
   }
 }
@@ -68,7 +70,7 @@ export async function fetchEscrow(escrowPubkey: PublicKey): Promise<GigEscrow> {
 async function sendOracleTx(
   method: string,
   job: StoredJob,
-  extraAccounts: Record<string, PublicKey>
+  extraAccounts: Record<string, PublicKey>,
 ): Promise<string> {
   const { escrow, escrowPubkey } = job;
   const vaultPda = deriveVaultPda(escrow.client, escrow.jobId, programId);
@@ -79,9 +81,9 @@ async function sendOracleTx(
       [method]()
       .accounts({
         ...extraAccounts,
-        client:        escrow.client,
+        client: escrow.client,
         escrowAccount: escrowPubkey,
-        vaultAccount:  vaultPda,
+        vaultAccount: vaultPda,
         systemProgram: SystemProgram.programId,
       })
       .signers([oracleKeypair])
@@ -91,7 +93,7 @@ async function sendOracleTx(
   } catch (err: unknown) {
     const message = err instanceof Error ? err.message : String(err);
     throw new Error(
-      `${method} tx failed for job "${escrow.jobId}" (escrow: ${escrowPubkey.toBase58()}): ${message}`
+      `${method} tx failed for job "${escrow.jobId}" (escrow: ${escrowPubkey.toBase58()}): ${message}`,
     );
   }
 }
@@ -100,7 +102,7 @@ async function sendOracleTx(
 
 export async function releasePayment(job: StoredJob): Promise<string> {
   return sendOracleTx("releasePayment", job, {
-    authority:  oracleKeypair.publicKey,
+    authority: oracleKeypair.publicKey,
     freelancer: job.escrow.freelancer,
   });
 }

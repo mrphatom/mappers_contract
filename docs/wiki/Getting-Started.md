@@ -96,15 +96,17 @@ pnpm run dev
 
 The Oracle service requires the following environment values:
 
-| Variable               | Description                                                 |
-| ---------------------- | ----------------------------------------------------------- |
-| `SOLANA_RPC_URL`       | Solana RPC endpoint                                         |
-| `PROGRAM_ID`           | Mappers program address                                     |
-| `ORACLE_PRIVATE_KEY`   | Base58-encoded Oracle authority keypair; never commit it    |
-| `HELIUS_GRPC_ENDPOINT` | Yellowstone gRPC streaming endpoint                         |
-| `GEMINI_API_KEY`       | Google Gemini credentials                                   |
-| `ANTHROPIC_API_KEY`    | Anthropic Claude credentials                                |
-| `ORACLE_API_KEY`       | API key for `/submit` and job reads; required in production |
+| Variable                       | Description                                                                                  |
+| ------------------------------ | -------------------------------------------------------------------------------------------- |
+| `SOLANA_RPC_URL`               | Solana RPC endpoint                                                                          |
+| `PROGRAM_ID`                   | Mappers program address                                                                      |
+| `ORACLE_PRIVATE_KEY`           | Base58-encoded Oracle authority keypair; never commit it                                     |
+| `HELIUS_GRPC_ENDPOINT`         | Yellowstone gRPC streaming endpoint (optional — the RPC poller detects jobs without it)      |
+| `ORACLE_POLL_INTERVAL_SECONDS` | RPC reconciler interval; heals missed events and restarts (default `30`, `0` disables)       |
+| `ORACLE_STORE_PATH`            | Persisted job-store file so pending escrows survive restarts (default `./oracle-store.json`) |
+| `GEMINI_API_KEY`               | Google Gemini credentials                                                                    |
+| `ANTHROPIC_API_KEY`            | Anthropic Claude credentials                                                                 |
+| `ORACLE_API_KEY`               | API key for `/submit` and job reads; required in production                                  |
 
 The Oracle exposes health, job-tracking, and submission endpoints on its configured port, commonly 3001. Use `pnpm run typecheck:oracle` and `pnpm run test:oracle` from the repository root for its strict checks and test suite.
 

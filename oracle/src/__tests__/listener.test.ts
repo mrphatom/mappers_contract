@@ -59,6 +59,7 @@ function makeGigEscrow(overrides: Partial<GigEscrow> = {}): GigEscrow {
     status: { pending: {} },
     escrowBump: 255,
     vaultBump: 254,
+    deadline: new BN(1_800_000_000),
     ...overrides,
   };
 }
@@ -138,7 +139,9 @@ describe("listener logic", () => {
       store.upsert("redetect-job", pubkey, escrow2);
 
       expect(store.size()).toBe(1);
-      expect(store.get("redetect-job")!.escrow.amount.toString()).toBe("5000000000");
+      expect(store.get("redetect-job")!.escrow.amount.toString()).toBe(
+        "5000000000",
+      );
       store.remove("redetect-job");
     });
 
@@ -153,7 +156,10 @@ describe("listener logic", () => {
       });
 
       // Simulate handleAccountUpdate for completed status
-      if ("completed" in escrowCompleted.status || "cancelled" in escrowCompleted.status) {
+      if (
+        "completed" in escrowCompleted.status ||
+        "cancelled" in escrowCompleted.status
+      ) {
         store.remove(escrowCompleted.jobId);
       }
 
@@ -171,7 +177,10 @@ describe("listener logic", () => {
         status: { cancelled: {} },
       });
 
-      if ("completed" in escrowCancelled.status || "cancelled" in escrowCancelled.status) {
+      if (
+        "completed" in escrowCancelled.status ||
+        "cancelled" in escrowCancelled.status
+      ) {
         store.remove(escrowCancelled.jobId);
       }
 

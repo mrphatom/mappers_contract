@@ -1,4 +1,5 @@
 import { PublicKey } from "@solana/web3.js";
+import BN from "bn.js";
 import { ModelVerdict, Verdict } from "./types";
 
 /**
@@ -17,7 +18,7 @@ export interface ParsedModelResponse {
  */
 export function toModelVerdict(
   modelName: string,
-  parsed: ParsedModelResponse
+  parsed: ParsedModelResponse,
 ): ModelVerdict {
   return {
     model: modelName,
@@ -35,11 +36,61 @@ export function toModelVerdict(
 export function deriveVaultPda(
   client: PublicKey,
   jobId: string,
-  programId: PublicKey
+  programId: PublicKey,
 ): PublicKey {
   const [vaultPda] = PublicKey.findProgramAddressSync(
     [Buffer.from("vault"), client.toBuffer(), Buffer.from(jobId)],
-    programId
+    programId,
   );
   return vaultPda;
+}
+
+/**
+ * Normalizes a raw decoded GigEscrow account into the oracle's GigEscrow type.
+ *
+ * The on-chain IDL uses Rust field names: snake_case account fields
+ * (job_id, escrow_bump, vault_bump) and PascalCase JobStatus variants
+ * (Pending/Completed/Cancelled). Anchor's BorshCoder returns them verbatim,
+ * while the rest of the oracle expects camelCase fields and lowercase
+ * status keys — without this mapping, escrow.jobId is undefined (breaking
+ * store keys, vault PDA derivation, and settlement) and "pending" in
+ * escrow.status is always false.
+ */
+export function normalizeGigEscrow(raw: {
+  client: PublicKey;
+  freelancer: PublicKey;
+  oracle: PublicKey;
+  amount: BN;
+  jobId?: string;
+  job_id?: string;
+  status:
+    | { pending?: Record<string, never>; Pending?: Record<string, never> }
+    | { completed?: Record<string, never>; Completed?: Record<string, never> }
+    | { cancelled?: Record<string, never>; Cancelled?: Record<string, never> };
+  escrowBump?: number;
+  escrow_bump?: number;
+  vaultBump?: number;
+  vault_bump?: number;
+  deadline?: BN;
+}): import("./types").GigEscrow {
+  const s = raw.status as Record<string, unknown>;
+  const status = (
+    "completed" in s || "Completed" in s
+      ? { completed: {} }
+      : "cancelled" in s || "Cancelled" in s
+        ? { cancelled: {} }
+        : { pending: {} }
+  ) as import("./types").GigEscrow["status"];
+
+  return {
+    client: raw.client,
+    freelancer: raw.freelancer,
+    oracle: raw.oracle,
+    amount: raw.amount,
+    jobId: raw.jobId ?? raw.job_id ?? "",
+    status,
+    escrowBump: raw.escrowBump ?? raw.escrow_bump ?? 0,
+    vaultBump: raw.vaultBump ?? raw.vault_bump ?? 0,
+    deadline: raw.deadline ?? new BN(0),
+  };
 }

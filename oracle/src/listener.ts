@@ -7,6 +7,7 @@ import Client, {
 import { config } from "./config";
 import { store } from "./store";
 import { GigEscrow } from "./types";
+import { normalizeGigEscrow } from "./utils";
 
 // eslint-disable-next-line @typescript-eslint/no-var-requires
 const idl = require("../idl.json");
@@ -18,9 +19,13 @@ const RECONNECT_MAX = 60_000; // ms
 
 // ─── ACCOUNT DECODER ─────────────────────────────────────────────────────────
 
-function tryDecodeGigEscrow(data: Buffer): GigEscrow | null {
+export function tryDecodeGigEscrow(data: Buffer): GigEscrow | null {
   try {
-    return coder.accounts.decode<GigEscrow>("GigEscrow", data);
+    return normalizeGigEscrow(
+      coder.accounts.decode("GigEscrow", data) as Parameters<
+        typeof normalizeGigEscrow
+      >[0],
+    );
   } catch (err: unknown) {
     // Accounts with fewer than 8 bytes or a non-matching discriminator are
     // expected (non-GigEscrow program accounts). Only log when the buffer
