@@ -7,6 +7,7 @@ import rateLimit from "express-rate-limit";
 import { config } from "./config";
 import { store } from "./store";
 import { startListener } from "./listener";
+import { startPoller } from "./poller";
 import { runConsensus } from "./verification";
 import { releasePayment, cancelJob, oracleKeypair } from "./chain";
 import {
@@ -339,8 +340,17 @@ app.use((err: Error, _req: Request, res: Response, _next: NextFunction) => {
 // ─── BOOTSTRAP ───────────────────────────────────────────────────────────────
 
 function bootstrap(): void {
-  // 1. Start gRPC listener — detects on-chain job events
-  startListener();
+  // 1. Job detection: gRPC stream when configured (low latency), plus the
+  //    RPC reconciler poller which is always the durability safety net —
+  //    it heals missed events, restarts, and provider outages.
+  if (config.helius.grpcEndpoint) {
+    startListener();
+  } else {
+    console.log(
+      "[listener] HELIUS_GRPC_ENDPOINT not set — detection via RPC poller only",
+    );
+  }
+  startPoller();
 
   // 2. Start HTTP server — receives freelancer submission triggers
   const server = app.listen(config.server.port, () => {

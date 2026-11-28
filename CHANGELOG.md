@@ -13,12 +13,15 @@ Post-release fixes found by exercising the SDK and API server end-to-end against
 - SDK: `GigEscrowAccount` gained the `deadline` field; `InitializeJobParams` gained `durationSeconds` (optional, defaults to 7 days via `DEFAULT_JOB_DURATION_SECONDS`); `initializeJob` validates amount and duration bounds client-side before sending.
 - SDK: added `refundAfterTimeout()` — the permissionless post-deadline refund instruction was missing from the client entirely.
 - API server: duplicate `jobId` returned 500 instead of the intended 409 — drizzle-orm wraps pg errors in `DrizzleQueryError`, so the SQLSTATE `23505` lives on `err.cause`, not `err`.
+- Oracle: `GigEscrow` decoding produced snake_case fields (`job_id`, `escrow_bump`) and PascalCase status variants (`Pending`) while the rest of the oracle expected camelCase/lowercase — `escrow.jobId` was `undefined`, which broke store keys, vault PDA derivation, and would have failed every settlement transaction. Added `normalizeGigEscrow` applied to both the gRPC listener decode and `fetchEscrow`; `GigEscrow` type gained the missing `deadline` field.
+- Oracle durability: the pending-job store was in-memory only and detection depended entirely on a single-vendor Helius gRPC stream. The store now persists to `ORACLE_STORE_PATH` (default `./oracle-store.json`, debounced atomic writes, restored on boot), and a new RPC reconciler poller (`ORACLE_POLL_INTERVAL_SECONDS`, default 30s, `0` disables) re-reads all program accounts via `getProgramAccounts` — upserting pending escrows, removing resolved/closed ones, and healing missed events. `HELIUS_GRPC_ENDPOINT`/`HELIUS_API_KEY` are now optional; the oracle runs on the poller alone when unset.
 
 ### Verified
 
 - SDK end-to-end on `solana-test-validator`: `initializeJob` (explicit and default duration), `fetchEscrow`/`fetchEscrowByJobId`/`fetchAllEscrows`/`fetchEscrowsByClient`, `releasePayment` (client-signed), `cancelJob` (oracle-signed refund), `refundAfterTimeout` after clock warp (client refunded, escrow closed), re-init after PDA close, and byte-length jobId rejection — 15/15 checks.
 - Oracle HTTP surface: `ORACLE_API_KEY` enforcement (401 without/with wrong key), strict `/submit` body validation, 404 on unknown job, 409 on ambiguous jobId.
 - API server against real PostgreSQL: schema push, authenticated CRUD, duplicate → 409, PATCH status, pubkey validation, stats, oracle health proxy, and `/jobs/:jobId/submit` proxying to the oracle with correct upstream error forwarding.
+- Oracle resilience on `solana-test-validator` with **no Helius configured**: RPC poller detected all 7 pending escrows within one interval, `/jobs/:jobId` served correct normalized data, and a process restart restored all 7 escrows from the persisted store (`[store] Restored 7 escrow(s)`).
 
 ## [0.1.1] - 2026-11-28
 

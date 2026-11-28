@@ -28,8 +28,11 @@ export const config = {
     oraclePrivateKey: required("ORACLE_PRIVATE_KEY"),
   },
   helius: {
-    grpcEndpoint: required("HELIUS_GRPC_ENDPOINT"),
-    apiKey: required("HELIUS_API_KEY"),
+    // Optional: when unset the oracle runs on the RPC reconciler poller
+    // alone (getProgramAccounts). Set both to also stream account updates
+    // over Yellowstone gRPC for lower-latency detection.
+    grpcEndpoint: optional("HELIUS_GRPC_ENDPOINT", ""),
+    apiKey: optional("HELIUS_API_KEY", ""),
   },
   ai: {
     geminiApiKey: required("GEMINI_API_KEY"),
@@ -66,6 +69,12 @@ export const config = {
       }
       return key;
     })(),
+  },
+  chain: {
+    // How often the RPC reconciler re-reads all program accounts and heals
+    // the store (covers gRPC outages, restarts, and missed events).
+    // 0 disables the poller — only safe when a gRPC stream is configured.
+    pollIntervalSeconds: optionalNumber("ORACLE_POLL_INTERVAL_SECONDS", 30),
   },
   sentry: {
     dsn: optional("SENTRY_DSN", ""),

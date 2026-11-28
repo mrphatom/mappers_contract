@@ -1,10 +1,23 @@
-import { describe, it, expect, vi, beforeEach, beforeAll, afterAll } from "vitest";
+import {
+  describe,
+  it,
+  expect,
+  vi,
+  beforeEach,
+  beforeAll,
+  afterAll,
+} from "vitest";
 import { PublicKey } from "@solana/web3.js";
 import BN from "bn.js";
 import request from "supertest";
 import express, { Request, Response, NextFunction } from "express";
 import { store } from "../store";
-import { GigEscrow, StoredJob, SubmissionArtifact, ConsensusResult } from "../types";
+import {
+  GigEscrow,
+  StoredJob,
+  SubmissionArtifact,
+  ConsensusResult,
+} from "../types";
 
 // ─── HELPERS ──────────────────────────────────────────────────────────────────
 
@@ -18,6 +31,7 @@ function makeEscrow(overrides: Partial<GigEscrow> = {}): GigEscrow {
     status: { pending: {} },
     escrowBump: 255,
     vaultBump: 254,
+    deadline: new BN(1_800_000_000),
     ...overrides,
   };
 }
@@ -27,9 +41,12 @@ function makeEscrow(overrides: Partial<GigEscrow> = {}): GigEscrow {
 // dependencies. This tests the HTTP layer in isolation.
 
 function buildTestApp(
-  mockRunConsensus?: (job: StoredJob, artifact: SubmissionArtifact) => Promise<ConsensusResult>,
+  mockRunConsensus?: (
+    job: StoredJob,
+    artifact: SubmissionArtifact,
+  ) => Promise<ConsensusResult>,
   mockReleasePayment?: (job: StoredJob) => Promise<string>,
-  mockCancelJob?: (job: StoredJob) => Promise<string>
+  mockCancelJob?: (job: StoredJob) => Promise<string>,
 ) {
   const app = express();
   app.use(express.json());
@@ -76,7 +93,8 @@ function buildTestApp(
       res.status(400).json({
         success: false,
         jobId: body.jobId ?? "",
-        error: "Missing required fields: jobId, description, acceptanceCriteria, deliverable, deliverableType",
+        error:
+          "Missing required fields: jobId, description, acceptanceCriteria, deliverable, deliverableType",
       });
       return;
     }
@@ -87,7 +105,8 @@ function buildTestApp(
       res.status(404).json({
         success: false,
         jobId: body.jobId,
-        error: "Job not found. Either the job does not exist, has already been resolved, or the oracle has not yet detected the on-chain event. If just initialized, wait a few seconds and retry.",
+        error:
+          "Job not found. Either the job does not exist, has already been resolved, or the oracle has not yet detected the on-chain event. If just initialized, wait a few seconds and retry.",
       });
       return;
     }
@@ -96,7 +115,8 @@ function buildTestApp(
       res.status(409).json({
         success: false,
         jobId: body.jobId,
-        error: "Job is no longer in Pending state. It has already been resolved.",
+        error:
+          "Job is no longer in Pending state. It has already been resolved.",
       });
       return;
     }
@@ -174,7 +194,7 @@ describe("HTTP endpoints", () => {
       store.upsert(
         "health-job-1",
         PublicKey.default,
-        makeEscrow({ jobId: "health-job-1" })
+        makeEscrow({ jobId: "health-job-1" }),
       );
 
       const app = buildTestApp();
@@ -244,13 +264,15 @@ describe("HTTP endpoints", () => {
 
     it("returns 404 when job is not in store", async () => {
       const app = buildTestApp();
-      const res = await request(app).post("/submit").send({
-        jobId: "not-in-store",
-        description: "Build something",
-        acceptanceCriteria: ["Responsive"],
-        deliverable: "https://example.com",
-        deliverableType: "url",
-      });
+      const res = await request(app)
+        .post("/submit")
+        .send({
+          jobId: "not-in-store",
+          description: "Build something",
+          acceptanceCriteria: ["Responsive"],
+          deliverable: "https://example.com",
+          deliverableType: "url",
+        });
 
       expect(res.status).toBe(404);
       expect(res.body.success).toBe(false);
@@ -261,17 +283,19 @@ describe("HTTP endpoints", () => {
       store.upsert(
         "completed-job",
         PublicKey.default,
-        makeEscrow({ jobId: "completed-job", status: { completed: {} } })
+        makeEscrow({ jobId: "completed-job", status: { completed: {} } }),
       );
 
       const app = buildTestApp();
-      const res = await request(app).post("/submit").send({
-        jobId: "completed-job",
-        description: "Build something",
-        acceptanceCriteria: ["Responsive"],
-        deliverable: "https://example.com",
-        deliverableType: "url",
-      });
+      const res = await request(app)
+        .post("/submit")
+        .send({
+          jobId: "completed-job",
+          description: "Build something",
+          acceptanceCriteria: ["Responsive"],
+          deliverable: "https://example.com",
+          deliverableType: "url",
+        });
 
       expect(res.status).toBe(409);
       expect(res.body.success).toBe(false);
@@ -283,7 +307,7 @@ describe("HTTP endpoints", () => {
       store.upsert(
         "release-me",
         PublicKey.default,
-        makeEscrow({ jobId: "release-me" })
+        makeEscrow({ jobId: "release-me" }),
       );
 
       const mockConsensus = vi.fn().mockResolvedValue({
@@ -299,7 +323,7 @@ describe("HTTP endpoints", () => {
         claudeVerdict: {
           model: "claude",
           verdict: "APPROVED",
-          confidence: 0.90,
+          confidence: 0.9,
           reasoning: "Good",
           criteriaMet: ["A"],
           criteriaFailed: [],
@@ -310,13 +334,15 @@ describe("HTTP endpoints", () => {
       const mockRelease = vi.fn().mockResolvedValue("tx-sig-release-123");
 
       const app = buildTestApp(mockConsensus, mockRelease);
-      const res = await request(app).post("/submit").send({
-        jobId: "release-me",
-        description: "Build something",
-        acceptanceCriteria: ["Responsive"],
-        deliverable: "https://example.com",
-        deliverableType: "url",
-      });
+      const res = await request(app)
+        .post("/submit")
+        .send({
+          jobId: "release-me",
+          description: "Build something",
+          acceptanceCriteria: ["Responsive"],
+          deliverable: "https://example.com",
+          deliverableType: "url",
+        });
 
       expect(res.status).toBe(200);
       expect(res.body.success).toBe(true);
@@ -329,7 +355,7 @@ describe("HTTP endpoints", () => {
       store.upsert(
         "refund-me",
         PublicKey.default,
-        makeEscrow({ jobId: "refund-me" })
+        makeEscrow({ jobId: "refund-me" }),
       );
 
       const mockConsensus = vi.fn().mockResolvedValue({
@@ -345,7 +371,7 @@ describe("HTTP endpoints", () => {
         claudeVerdict: {
           model: "claude",
           verdict: "REJECTED",
-          confidence: 0.80,
+          confidence: 0.8,
           reasoning: "Bad",
           criteriaMet: [],
           criteriaFailed: ["A"],
@@ -356,13 +382,15 @@ describe("HTTP endpoints", () => {
       const mockCancel = vi.fn().mockResolvedValue("tx-sig-cancel-456");
 
       const app = buildTestApp(mockConsensus, undefined, mockCancel);
-      const res = await request(app).post("/submit").send({
-        jobId: "refund-me",
-        description: "Build something",
-        acceptanceCriteria: ["Responsive"],
-        deliverable: "https://example.com",
-        deliverableType: "url",
-      });
+      const res = await request(app)
+        .post("/submit")
+        .send({
+          jobId: "refund-me",
+          description: "Build something",
+          acceptanceCriteria: ["Responsive"],
+          deliverable: "https://example.com",
+          deliverableType: "url",
+        });
 
       expect(res.status).toBe(200);
       expect(res.body.success).toBe(true);
@@ -375,7 +403,7 @@ describe("HTTP endpoints", () => {
       store.upsert(
         "escalate-me",
         PublicKey.default,
-        makeEscrow({ jobId: "escalate-me" })
+        makeEscrow({ jobId: "escalate-me" }),
       );
 
       const mockConsensus = vi.fn().mockResolvedValue({
@@ -401,13 +429,15 @@ describe("HTTP endpoints", () => {
       });
 
       const app = buildTestApp(mockConsensus);
-      const res = await request(app).post("/submit").send({
-        jobId: "escalate-me",
-        description: "Build something",
-        acceptanceCriteria: ["Responsive"],
-        deliverable: "https://example.com",
-        deliverableType: "url",
-      });
+      const res = await request(app)
+        .post("/submit")
+        .send({
+          jobId: "escalate-me",
+          description: "Build something",
+          acceptanceCriteria: ["Responsive"],
+          deliverable: "https://example.com",
+          deliverableType: "url",
+        });
 
       expect(res.status).toBe(200);
       expect(res.body.success).toBe(true);
@@ -422,19 +452,23 @@ describe("HTTP endpoints", () => {
       store.upsert(
         "error-job",
         PublicKey.default,
-        makeEscrow({ jobId: "error-job" })
+        makeEscrow({ jobId: "error-job" }),
       );
 
-      const mockConsensus = vi.fn().mockRejectedValue(new Error("AI service unavailable"));
+      const mockConsensus = vi
+        .fn()
+        .mockRejectedValue(new Error("AI service unavailable"));
 
       const app = buildTestApp(mockConsensus);
-      const res = await request(app).post("/submit").send({
-        jobId: "error-job",
-        description: "Build something",
-        acceptanceCriteria: ["Responsive"],
-        deliverable: "https://example.com",
-        deliverableType: "url",
-      });
+      const res = await request(app)
+        .post("/submit")
+        .send({
+          jobId: "error-job",
+          description: "Build something",
+          acceptanceCriteria: ["Responsive"],
+          deliverable: "https://example.com",
+          deliverableType: "url",
+        });
 
       expect(res.status).toBe(500);
       expect(res.body.success).toBe(false);
@@ -444,12 +478,14 @@ describe("HTTP endpoints", () => {
 
     it("returns 400 when jobId is missing from body", async () => {
       const app = buildTestApp();
-      const res = await request(app).post("/submit").send({
-        description: "Build something",
-        acceptanceCriteria: ["Responsive"],
-        deliverable: "https://example.com",
-        deliverableType: "url",
-      });
+      const res = await request(app)
+        .post("/submit")
+        .send({
+          description: "Build something",
+          acceptanceCriteria: ["Responsive"],
+          deliverable: "https://example.com",
+          deliverableType: "url",
+        });
 
       expect(res.status).toBe(400);
       expect(res.body.jobId).toBe("");
