@@ -89,7 +89,12 @@ pub struct GigEscrow {
 
 A persistent off-chain service that bridges on-chain events to the AI verification pipeline.
 
-**Event Detection** — Maintains a gRPC subscription to Helius, streaming all transactions that touch the Mappers program ID. On detecting an `InitializeJob` event:
+**Event Detection** — Two complementary paths keep the pending-job store in sync with chain state:
+
+1. **gRPC stream (optional)** — When `HELIUS_GRPC_ENDPOINT` is configured, a Yellowstone gRPC subscription streams account updates for the Mappers program ID in near real time.
+2. **RPC reconciler (always on)** — Every `ORACLE_POLL_INTERVAL_SECONDS` (default 30s) the oracle re-reads all program accounts via `getProgramAccounts` and reconciles the store: pending escrows are upserted, resolved/closed escrows are removed. This heals missed gRPC events, provider outages, and restarts, and is the only detection path when Helius is not configured.
+
+The job store is also **persisted to disk** (`ORACLE_STORE_PATH`, default `./oracle-store.json`, debounced atomic writes), so pending escrows survive oracle restarts instead of becoming unresolvable until their on-chain deadline. On each detected `InitializeJob` escrow:
 
 1. Deserializes the GigEscrow account using the program IDL.
 2. Extracts job metadata (job_id, freelancer, oracle, amount).
