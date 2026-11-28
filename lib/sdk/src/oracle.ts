@@ -53,13 +53,15 @@ export class OracleClient {
   }
 
   async getJob(jobId: string): Promise<OracleJobResponse> {
-    return this.request<OracleJobResponse>(`/jobs/${encodeURIComponent(jobId)}`);
+    return this.request<OracleJobResponse>(
+      `/jobs/${encodeURIComponent(jobId)}`,
+    );
   }
 
   async submitDeliverable(payload: SubmitRequest): Promise<SubmitResponse> {
     return this.request<SubmitResponse>("/submit", {
-      method:  "POST",
-      body:    JSON.stringify(payload),
+      method: "POST",
+      body: JSON.stringify(payload),
     });
   }
 }
@@ -71,7 +73,7 @@ export class OracleError extends Error {
 
   constructor(message: string, statusCode: number) {
     super(message);
-    this.name       = "OracleError";
+    this.name = "OracleError";
     this.statusCode = statusCode;
   }
 }

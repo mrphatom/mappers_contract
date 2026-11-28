@@ -1,4 +1,9 @@
-import express, { type Express, type Request, type Response, type NextFunction } from "express";
+import express, {
+  type Express,
+  type Request,
+  type Response,
+  type NextFunction,
+} from "express";
 import cors from "cors";
 import helmet from "helmet";
 import rateLimit from "express-rate-limit";
@@ -33,7 +38,9 @@ app.use(cors());
 // Explicit body limits — the default urlencoded parser allows deeply nested
 // objects; keep payloads small and flat.
 app.use(express.json({ limit: "100kb" }));
-app.use(express.urlencoded({ extended: false, limit: "100kb", parameterLimit: 100 }));
+app.use(
+  express.urlencoded({ extended: false, limit: "100kb", parameterLimit: 100 }),
+);
 
 const limiter = rateLimit({
   windowMs: 60_000,

@@ -12,7 +12,7 @@ import { toModelVerdict, ParsedModelResponse } from "./utils";
 
 // ─── CLIENTS ─────────────────────────────────────────────────────────────────
 
-const genAI     = new GoogleGenerativeAI(config.ai.geminiApiKey);
+const genAI = new GoogleGenerativeAI(config.ai.geminiApiKey);
 const anthropic = new Anthropic({ apiKey: config.ai.anthropicApiKey });
 
 // ─── PROMPT BUILDER ───────────────────────────────────────────────────────────
@@ -39,7 +39,10 @@ function sanitizeUntrusted(text: string): string {
   return text.replace(PROMPT_TAG_PATTERN, "");
 }
 
-function buildVerificationPrompt(job: StoredJob, artifact: SubmissionArtifact): string {
+function buildVerificationPrompt(
+  job: StoredJob,
+  artifact: SubmissionArtifact,
+): string {
   const criteria = artifact.acceptanceCriteria
     .map((c, i) => `${i + 1}. ${sanitizeUntrusted(c)}`)
     .join("\n");
@@ -85,10 +88,10 @@ Respond ONLY with a valid JSON object in this exact schema. No preamble, no mark
 
 async function verifyWithGemini(
   job: StoredJob,
-  artifact: SubmissionArtifact
+  artifact: SubmissionArtifact,
 ): Promise<ModelVerdict> {
   const prompt = buildVerificationPrompt(job, artifact);
-  const model  = genAI.getGenerativeModel({ model: config.ai.geminiModel });
+  const model = genAI.getGenerativeModel({ model: config.ai.geminiModel });
 
   let result;
   try {
@@ -104,7 +107,7 @@ async function verifyWithGemini(
   const text = result.response.text()?.trim();
   if (!text) {
     throw new Error(
-      "Gemini returned an empty response (possible safety filter or content block)"
+      "Gemini returned an empty response (possible safety filter or content block)",
     );
   }
 
@@ -117,16 +120,16 @@ async function verifyWithGemini(
 
 async function verifyWithClaude(
   job: StoredJob,
-  artifact: SubmissionArtifact
+  artifact: SubmissionArtifact,
 ): Promise<ModelVerdict> {
   const prompt = buildVerificationPrompt(job, artifact);
 
   let message;
   try {
     message = await anthropic.messages.create({
-      model:      config.ai.anthropicModel,
+      model: config.ai.anthropicModel,
       max_tokens: 1024,
-      messages:   [{ role: "user", content: prompt }],
+      messages: [{ role: "user", content: prompt }],
       system:
         "You are an autonomous task verification oracle. You evaluate freelance deliverables against stated criteria. " +
         "You must respond ONLY with a valid JSON object matching the requested schema. No other text.",
@@ -138,21 +141,21 @@ async function verifyWithClaude(
 
   if (!message.content.length) {
     throw new Error(
-      `Claude returned an empty response (stop_reason: ${message.stop_reason})`
+      `Claude returned an empty response (stop_reason: ${message.stop_reason})`,
     );
   }
 
   const content = message.content[0];
   if (content.type !== "text") {
     throw new Error(
-      `Unexpected Claude response content type: "${content.type}" (expected "text")`
+      `Unexpected Claude response content type: "${content.type}" (expected "text")`,
     );
   }
 
-  const text   = content.text.trim();
+  const text = content.text.trim();
   if (!text) {
     throw new Error(
-      `Claude returned a text block with no content (stop_reason: ${message.stop_reason})`
+      `Claude returned a text block with no content (stop_reason: ${message.stop_reason})`,
     );
   }
 
@@ -165,7 +168,10 @@ async function verifyWithClaude(
 
 function parseModelResponse(text: string): ParsedModelResponse {
   // Strip any accidental markdown fences a model may emit despite instructions
-  const clean = text.replace(/^```json\s*/i, "").replace(/\s*```$/i, "").trim();
+  const clean = text
+    .replace(/^```json\s*/i, "")
+    .replace(/\s*```$/i, "")
+    .trim();
 
   let parsed: ReturnType<typeof parseModelResponse>;
   try {
@@ -177,16 +183,22 @@ function parseModelResponse(text: string): ParsedModelResponse {
   if (!["APPROVED", "REJECTED"].includes(parsed.verdict)) {
     throw new Error(`Invalid verdict value: ${parsed.verdict}`);
   }
-  if (typeof parsed.confidence !== "number" || parsed.confidence < 0 || parsed.confidence > 1) {
+  if (
+    typeof parsed.confidence !== "number" ||
+    parsed.confidence < 0 ||
+    parsed.confidence > 1
+  ) {
     throw new Error(`Invalid confidence value: ${parsed.confidence}`);
   }
 
   return {
-    verdict:         parsed.verdict,
-    confidence:      parsed.confidence,
-    reasoning:       parsed.reasoning ?? "",
-    criteria_met:    Array.isArray(parsed.criteria_met)    ? parsed.criteria_met    : [],
-    criteria_failed: Array.isArray(parsed.criteria_failed) ? parsed.criteria_failed : [],
+    verdict: parsed.verdict,
+    confidence: parsed.confidence,
+    reasoning: parsed.reasoning ?? "",
+    criteria_met: Array.isArray(parsed.criteria_met) ? parsed.criteria_met : [],
+    criteria_failed: Array.isArray(parsed.criteria_failed)
+      ? parsed.criteria_failed
+      : [],
   };
 }
 
@@ -194,33 +206,37 @@ function parseModelResponse(text: string): ParsedModelResponse {
 
 function determineOutcome(
   gemini: ModelVerdict,
-  claude: ModelVerdict
+  claude: ModelVerdict,
 ): { outcome: ConsensusOutcome; reasoning: string } {
-  const approvalThreshold  = config.ai.approvalThreshold;
+  const approvalThreshold = config.ai.approvalThreshold;
   const rejectionThreshold = config.ai.rejectionThreshold;
 
-  const geminiApproved = gemini.verdict === "APPROVED" && gemini.confidence >= approvalThreshold;
-  const claudeApproved = claude.verdict === "APPROVED" && claude.confidence >= approvalThreshold;
-  const geminiRejected = gemini.verdict === "REJECTED" && gemini.confidence >= rejectionThreshold;
-  const claudeRejected = claude.verdict === "REJECTED" && claude.confidence >= rejectionThreshold;
+  const geminiApproved =
+    gemini.verdict === "APPROVED" && gemini.confidence >= approvalThreshold;
+  const claudeApproved =
+    claude.verdict === "APPROVED" && claude.confidence >= approvalThreshold;
+  const geminiRejected =
+    gemini.verdict === "REJECTED" && gemini.confidence >= rejectionThreshold;
+  const claudeRejected =
+    claude.verdict === "REJECTED" && claude.confidence >= rejectionThreshold;
 
   if (geminiApproved && claudeApproved) {
     return {
-      outcome:   "RELEASE",
+      outcome: "RELEASE",
       reasoning: `Both models approved with confidence ≥ ${approvalThreshold}. Gemini: ${gemini.confidence.toFixed(2)}, Claude: ${claude.confidence.toFixed(2)}.`,
     };
   }
 
   if (geminiRejected && claudeRejected) {
     return {
-      outcome:   "REFUND",
+      outcome: "REFUND",
       reasoning: `Both models rejected with confidence ≥ ${rejectionThreshold}. Gemini: ${gemini.confidence.toFixed(2)}, Claude: ${claude.confidence.toFixed(2)}.`,
     };
   }
 
   // Divergent verdicts OR sub-threshold confidence → human arbitration
   return {
-    outcome:   "ESCALATE",
+    outcome: "ESCALATE",
     reasoning: `Verdict divergence or sub-threshold confidence. Gemini: ${gemini.verdict} (${gemini.confidence.toFixed(2)}), Claude: ${claude.verdict} (${claude.confidence.toFixed(2)}). Human arbitration required.`,
   };
 }
@@ -229,7 +245,7 @@ function determineOutcome(
 
 export async function runConsensus(
   job: StoredJob,
-  artifact: SubmissionArtifact
+  artifact: SubmissionArtifact,
 ): Promise<ConsensusResult> {
   // Fire both models in parallel — no knowledge sharing between them.
   // Settled individually: a single provider outage must not 500 the request
@@ -241,7 +257,10 @@ export async function runConsensus(
     verifyWithClaude(job, artifact),
   ]);
 
-  if (geminiResult.status === "rejected" && claudeResult.status === "rejected") {
+  if (
+    geminiResult.status === "rejected" &&
+    claudeResult.status === "rejected"
+  ) {
     const reasons = [geminiResult.reason, claudeResult.reason]
       .map((r) => (r instanceof Error ? r.message : String(r)))
       .join("; ");
@@ -273,7 +292,10 @@ export async function runConsensus(
 
   let { outcome, reasoning } = determineOutcome(geminiVerdict, claudeVerdict);
 
-  if (geminiResult.status === "rejected" || claudeResult.status === "rejected") {
+  if (
+    geminiResult.status === "rejected" ||
+    claudeResult.status === "rejected"
+  ) {
     outcome = "ESCALATE";
     reasoning = `One model provider failed; automatic resolution withheld. ${reasoning}`;
   }

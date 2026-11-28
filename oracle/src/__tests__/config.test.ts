@@ -43,7 +43,7 @@ describe("config module", () => {
       process.env.ANTHROPIC_API_KEY = "test";
 
       await expect(import("../config")).rejects.toThrow(
-        "Missing required environment variable: SOLANA_RPC_URL"
+        "Missing required environment variable: SOLANA_RPC_URL",
       );
     });
 
@@ -52,7 +52,7 @@ describe("config module", () => {
       process.env.SOLANA_RPC_URL = "";
 
       await expect(import("../config")).rejects.toThrow(
-        "Missing required environment variable: SOLANA_RPC_URL"
+        "Missing required environment variable: SOLANA_RPC_URL",
       );
     });
 
@@ -61,7 +61,7 @@ describe("config module", () => {
       process.env.SOLANA_RPC_URL = "   ";
 
       await expect(import("../config")).rejects.toThrow(
-        "Missing required environment variable: SOLANA_RPC_URL"
+        "Missing required environment variable: SOLANA_RPC_URL",
       );
     });
 
@@ -110,7 +110,7 @@ describe("config module", () => {
       delete process.env.APPROVAL_CONFIDENCE_THRESHOLD;
 
       const { config } = await import("../config");
-      expect(config.ai.approvalThreshold).toBe(0.80);
+      expect(config.ai.approvalThreshold).toBe(0.8);
     });
 
     it("uses default 0.75 for rejectionThreshold when not set", async () => {
@@ -126,7 +126,7 @@ describe("config module", () => {
       process.env.APPROVAL_CONFIDENCE_THRESHOLD = "0.90";
 
       const { config } = await import("../config");
-      expect(config.ai.approvalThreshold).toBe(0.90);
+      expect(config.ai.approvalThreshold).toBe(0.9);
     });
 
     it("throws when numeric env var is not a valid number", async () => {
@@ -134,7 +134,7 @@ describe("config module", () => {
       process.env.APPROVAL_CONFIDENCE_THRESHOLD = "not-a-number";
 
       await expect(import("../config")).rejects.toThrow(
-        "APPROVAL_CONFIDENCE_THRESHOLD must be a valid number"
+        "APPROVAL_CONFIDENCE_THRESHOLD must be a valid number",
       );
     });
   });
@@ -215,7 +215,7 @@ describe("config module", () => {
       delete process.env.ORACLE_API_KEY;
 
       await expect(import("../config")).rejects.toThrow(
-        "ORACLE_API_KEY is required when NODE_ENV=production"
+        "ORACLE_API_KEY is required when NODE_ENV=production",
       );
     });
 
@@ -237,7 +237,9 @@ describe("config module", () => {
 
       const { config } = await import("../config");
       expect(config.solana.rpcUrl).toBe("http://localhost:8899");
-      expect(config.solana.programId).toBe("52yt1gCbPeiKP4JYjUVKmMJSgBMMcUx8xRGqozMKX2Mu");
+      expect(config.solana.programId).toBe(
+        "52yt1gCbPeiKP4JYjUVKmMJSgBMMcUx8xRGqozMKX2Mu",
+      );
       expect(config.solana.oraclePrivateKey).toBe("fake-key");
       expect(config.helius.grpcEndpoint).toBe("http://fake-grpc");
       expect(config.helius.apiKey).toBe("fake-helius");

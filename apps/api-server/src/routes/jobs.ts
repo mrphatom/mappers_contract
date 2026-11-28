@@ -1,4 +1,10 @@
-import { Router, type IRouter, type Request, type Response, type NextFunction } from "express";
+import {
+  Router,
+  type IRouter,
+  type Request,
+  type Response,
+  type NextFunction,
+} from "express";
 import { timingSafeEqual } from "node:crypto";
 import bs58 from "bs58";
 import { eq, and, sql, type SQL } from "drizzle-orm";
@@ -49,12 +55,18 @@ function isValidPubkey(value: string): boolean {
  * configured the endpoints stay open — matching previous behavior — but a
  * startup warning is logged above.
  */
-function requireWriteKey(req: Request, res: Response, next: NextFunction): void {
+function requireWriteKey(
+  req: Request,
+  res: Response,
+  next: NextFunction,
+): void {
   if (!WRITE_API_KEY) {
     next();
     return;
   }
-  const raw = req.headers["x-api-key"] ?? req.headers["authorization"]?.replace(/^Bearer\s+/i, "");
+  const raw =
+    req.headers["x-api-key"] ??
+    req.headers["authorization"]?.replace(/^Bearer\s+/i, "");
   const provided = Array.isArray(raw) ? raw[0] : raw;
   if (!provided || !safeKeyEqual(provided, WRITE_API_KEY)) {
     res.status(401).json({ error: "Unauthorized: invalid or missing API key" });
@@ -66,7 +78,9 @@ function requireWriteKey(req: Request, res: Response, next: NextFunction): void 
 function parsePagination(req: Request): { limit: number; offset: number } {
   const rawLimit = Number.parseInt(String(req.query["limit"] ?? "100"), 10);
   const rawOffset = Number.parseInt(String(req.query["offset"] ?? "0"), 10);
-  const limit = Number.isFinite(rawLimit) ? Math.min(Math.max(rawLimit, 1), 500) : 100;
+  const limit = Number.isFinite(rawLimit)
+    ? Math.min(Math.max(rawLimit, 1), 500)
+    : 100;
   const offset = Number.isFinite(rawOffset) ? Math.max(rawOffset, 0) : 0;
   return { limit, offset };
 }
@@ -109,7 +123,15 @@ router.post("/jobs", requireWriteKey, async (req, res): Promise<void> => {
     return;
   }
 
-  const { jobId, clientPubkey, freelancerPubkey, oraclePubkey, amountLamports, description, acceptanceCriteria } = parsed.data;
+  const {
+    jobId,
+    clientPubkey,
+    freelancerPubkey,
+    oraclePubkey,
+    amountLamports,
+    description,
+    acceptanceCriteria,
+  } = parsed.data;
 
   // Pubkeys are stored verbatim and later surfaced to clients — reject
   // anything that is not a canonical 32-byte base58 Solana address.
@@ -119,7 +141,9 @@ router.post("/jobs", requireWriteKey, async (req, res): Promise<void> => {
     ["oraclePubkey", oraclePubkey],
   ] as const) {
     if (!isValidPubkey(value)) {
-      res.status(400).json({ error: `${name} is not a valid Solana public key` });
+      res
+        .status(400)
+        .json({ error: `${name} is not a valid Solana public key` });
       return;
     }
   }
@@ -135,7 +159,9 @@ router.post("/jobs", requireWriteKey, async (req, res): Promise<void> => {
         amountLamports,
         status: "pending",
         description: description ?? null,
-        acceptanceCriteria: acceptanceCriteria ? JSON.stringify(acceptanceCriteria) : null,
+        acceptanceCriteria: acceptanceCriteria
+          ? JSON.stringify(acceptanceCriteria)
+          : null,
       })
       .returning();
 
@@ -143,8 +169,14 @@ router.post("/jobs", requireWriteKey, async (req, res): Promise<void> => {
     res.status(201).json(GetJobResponse.parse(job));
   } catch (err) {
     // jobs.job_id has a UNIQUE constraint — surface duplicates as 409, not 500.
-    if (typeof err === "object" && err !== null && (err as { code?: string }).code === "23505") {
-      res.status(409).json({ error: "A job with this jobId is already registered" });
+    if (
+      typeof err === "object" &&
+      err !== null &&
+      (err as { code?: string }).code === "23505"
+    ) {
+      res
+        .status(409)
+        .json({ error: "A job with this jobId is already registered" });
       return;
     }
     throw err;
@@ -154,14 +186,19 @@ router.post("/jobs", requireWriteKey, async (req, res): Promise<void> => {
 // ─── GET JOB ─────────────────────────────────────────────────────────────────
 
 router.get("/jobs/:jobId", async (req, res): Promise<void> => {
-  const raw = Array.isArray(req.params.jobId) ? req.params.jobId[0] : req.params.jobId;
+  const raw = Array.isArray(req.params.jobId)
+    ? req.params.jobId[0]
+    : req.params.jobId;
   const params = GetJobParams.safeParse({ jobId: raw });
   if (!params.success) {
     res.status(400).json({ error: params.error.message });
     return;
   }
 
-  const [job] = await db.select().from(jobsTable).where(eq(jobsTable.jobId, params.data.jobId));
+  const [job] = await db
+    .select()
+    .from(jobsTable)
+    .where(eq(jobsTable.jobId, params.data.jobId));
 
   if (!job) {
     res.status(404).json({ error: "Job not found" });
@@ -173,105 +210,140 @@ router.get("/jobs/:jobId", async (req, res): Promise<void> => {
 
 // ─── UPDATE JOB ───────────────────────────────────────────────────────────────
 
-router.patch("/jobs/:jobId", requireWriteKey, async (req, res): Promise<void> => {
-  const raw = Array.isArray(req.params.jobId) ? req.params.jobId[0] : req.params.jobId;
-  const params = UpdateJobParams.safeParse({ jobId: raw });
-  if (!params.success) {
-    res.status(400).json({ error: params.error.message });
-    return;
-  }
+router.patch(
+  "/jobs/:jobId",
+  requireWriteKey,
+  async (req, res): Promise<void> => {
+    const raw = Array.isArray(req.params.jobId)
+      ? req.params.jobId[0]
+      : req.params.jobId;
+    const params = UpdateJobParams.safeParse({ jobId: raw });
+    if (!params.success) {
+      res.status(400).json({ error: params.error.message });
+      return;
+    }
 
-  const parsed = UpdateJobBody.safeParse(req.body);
-  if (!parsed.success) {
-    res.status(400).json({ error: parsed.error.message });
-    return;
-  }
+    const parsed = UpdateJobBody.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: parsed.error.message });
+      return;
+    }
 
-  const updates: Record<string, unknown> = { updatedAt: new Date() };
-  if (parsed.data.status !== undefined)      updates["status"]  = parsed.data.status;
-  if (parsed.data.txSig !== undefined)       updates["txSig"]   = parsed.data.txSig;
-  if (parsed.data.description !== undefined) updates["description"] = parsed.data.description;
+    const updates: Record<string, unknown> = { updatedAt: new Date() };
+    if (parsed.data.status !== undefined)
+      updates["status"] = parsed.data.status;
+    if (parsed.data.txSig !== undefined) updates["txSig"] = parsed.data.txSig;
+    if (parsed.data.description !== undefined)
+      updates["description"] = parsed.data.description;
 
-  const [job] = await db
-    .update(jobsTable)
-    .set(updates)
-    .where(eq(jobsTable.jobId, params.data.jobId))
-    .returning();
+    const [job] = await db
+      .update(jobsTable)
+      .set(updates)
+      .where(eq(jobsTable.jobId, params.data.jobId))
+      .returning();
 
-  if (!job) {
-    res.status(404).json({ error: "Job not found" });
-    return;
-  }
+    if (!job) {
+      res.status(404).json({ error: "Job not found" });
+      return;
+    }
 
-  res.json(GetJobResponse.parse(job));
-});
+    res.json(GetJobResponse.parse(job));
+  },
+);
 
 // ─── SUBMIT DELIVERABLE ───────────────────────────────────────────────────────
 
-router.post("/jobs/:jobId/submit", requireWriteKey, async (req, res): Promise<void> => {
-  const raw = Array.isArray(req.params.jobId) ? req.params.jobId[0] : req.params.jobId;
-  const params = SubmitDeliverableParams.safeParse({ jobId: raw });
-  if (!params.success) {
-    res.status(400).json({ error: params.error.message });
-    return;
-  }
+router.post(
+  "/jobs/:jobId/submit",
+  requireWriteKey,
+  async (req, res): Promise<void> => {
+    const raw = Array.isArray(req.params.jobId)
+      ? req.params.jobId[0]
+      : req.params.jobId;
+    const params = SubmitDeliverableParams.safeParse({ jobId: raw });
+    if (!params.success) {
+      res.status(400).json({ error: params.error.message });
+      return;
+    }
 
-  const parsed = SubmitDeliverableBody.safeParse(req.body);
-  if (!parsed.success) {
-    res.status(400).json({ error: parsed.error.message });
-    return;
-  }
+    const parsed = SubmitDeliverableBody.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: parsed.error.message });
+      return;
+    }
 
-  const { jobId } = params.data;
+    const { jobId } = params.data;
 
-  let oracleResult: unknown;
-  let oracleStatus = 200;
-  try {
-    const oracleRes = await fetch(`${ORACLE_URL}/submit`, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        ...(ORACLE_API_KEY ? { "X-API-Key": ORACLE_API_KEY } : {}),
-      },
-      body: JSON.stringify({ jobId, ...parsed.data }),
-    });
-    oracleStatus = oracleRes.status;
-    oracleResult = await oracleRes.json();
-  } catch (err) {
-    req.log.warn({ err, jobId }, "Oracle unreachable — returning stub escalation");
-    const stub = SubmitDeliverableResponse.parse({
-      success: false,
-      jobId,
-      outcome: null,
-      txSig: null,
-      error: "Oracle is not reachable. Ensure the oracle middleware is running with valid API keys.",
-    });
-    res.status(503).json(stub);
-    return;
-  }
+    let oracleResult: unknown;
+    let oracleStatus = 200;
+    try {
+      const oracleRes = await fetch(`${ORACLE_URL}/submit`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          ...(ORACLE_API_KEY ? { "X-API-Key": ORACLE_API_KEY } : {}),
+        },
+        body: JSON.stringify({ jobId, ...parsed.data }),
+      });
+      oracleStatus = oracleRes.status;
+      oracleResult = await oracleRes.json();
+    } catch (err) {
+      req.log.warn(
+        { err, jobId },
+        "Oracle unreachable — returning stub escalation",
+      );
+      const stub = SubmitDeliverableResponse.parse({
+        success: false,
+        jobId,
+        outcome: null,
+        txSig: null,
+        error:
+          "Oracle is not reachable. Ensure the oracle middleware is running with valid API keys.",
+      });
+      res.status(503).json(stub);
+      return;
+    }
 
-  // Forward the oracle's own error responses (401/404/409/500) instead of
-  // masking them as a 500 "unexpected shape".
-  if (oracleStatus >= 400) {
-    res.status(oracleStatus).json(oracleResult);
-    return;
-  }
+    // Forward the oracle's own error responses (401/404/409/500) instead of
+    // masking them as a 500 "unexpected shape".
+    if (oracleStatus >= 400) {
+      res.status(oracleStatus).json(oracleResult);
+      return;
+    }
 
-  const result = SubmitDeliverableResponse.safeParse(oracleResult);
-  if (!result.success) {
-    res.status(500).json({ error: "Unexpected oracle response shape" });
-    return;
-  }
+    const result = SubmitDeliverableResponse.safeParse(oracleResult);
+    if (!result.success) {
+      res.status(500).json({ error: "Unexpected oracle response shape" });
+      return;
+    }
 
-  if (result.data.outcome === "RELEASE") {
-    await db.update(jobsTable).set({ status: "completed", txSig: result.data.txSig ?? null, updatedAt: new Date() }).where(eq(jobsTable.jobId, jobId));
-  } else if (result.data.outcome === "REFUND") {
-    await db.update(jobsTable).set({ status: "cancelled", txSig: result.data.txSig ?? null, updatedAt: new Date() }).where(eq(jobsTable.jobId, jobId));
-  }
+    if (result.data.outcome === "RELEASE") {
+      await db
+        .update(jobsTable)
+        .set({
+          status: "completed",
+          txSig: result.data.txSig ?? null,
+          updatedAt: new Date(),
+        })
+        .where(eq(jobsTable.jobId, jobId));
+    } else if (result.data.outcome === "REFUND") {
+      await db
+        .update(jobsTable)
+        .set({
+          status: "cancelled",
+          txSig: result.data.txSig ?? null,
+          updatedAt: new Date(),
+        })
+        .where(eq(jobsTable.jobId, jobId));
+    }
 
-  req.log.info({ jobId, outcome: result.data.outcome }, "Deliverable submitted");
-  res.json(result.data);
-});
+    req.log.info(
+      { jobId, outcome: result.data.outcome },
+      "Deliverable submitted",
+    );
+    res.json(result.data);
+  },
+);
 
 // ─── STATS ────────────────────────────────────────────────────────────────────
 
@@ -279,7 +351,7 @@ router.get("/stats", async (_req, res): Promise<void> => {
   const rows = await db
     .select({
       status: jobsTable.status,
-      count:  sql<number>`cast(count(*) as int)`,
+      count: sql<number>`cast(count(*) as int)`,
       totalLamports: sql<string>`coalesce(sum(cast(${jobsTable.amountLamports} as bigint))::text, '0')`,
     })
     .from(jobsTable)
@@ -303,13 +375,15 @@ router.get("/stats", async (_req, res): Promise<void> => {
     }
   }
 
-  res.json(GetStatsResponse.parse({
-    total,
-    pending,
-    completed,
-    cancelled,
-    totalEscrowedLamports: pendingLamports.toString(),
-  }));
+  res.json(
+    GetStatsResponse.parse({
+      total,
+      pending,
+      completed,
+      cancelled,
+      totalEscrowedLamports: pendingLamports.toString(),
+    }),
+  );
 });
 
 // ─── ORACLE HEALTH PROXY ──────────────────────────────────────────────────────
@@ -321,7 +395,11 @@ router.get("/oracle/health", async (_req, res): Promise<void> => {
     res.json(body);
   } catch (err) {
     logger.warn({ err }, "Oracle health check failed");
-    res.status(503).json({ status: "unreachable", pendingJobs: 0, timestamp: new Date().toISOString() });
+    res.status(503).json({
+      status: "unreachable",
+      pendingJobs: 0,
+      timestamp: new Date().toISOString(),
+    });
   }
 });
 
