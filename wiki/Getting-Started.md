@@ -155,7 +155,7 @@ The flow requires a funded Devnet wallet, valid RPC and gRPC endpoints, Oracle c
 
 | Network      | Program ID                                     | Status       |
 | ------------ | ---------------------------------------------- | ------------ |
-| Devnet       | `52yt1gCbPeiKP4JYjUVKmMJSgBMMcUx8xRGqozMKX2Mu` | Live         |
+| Devnet       | `C2SY2MDge8KLkbxs4AqDBRTvgmaJ1xrBnNpL1oWciWdH` | Live         |
 | Mainnet-Beta | TBD                                            | Not deployed |
 
 ## Troubleshooting

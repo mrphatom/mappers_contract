@@ -42,7 +42,7 @@ Tracks job lifecycle state and holds client funds inside dual Program Derived Ad
 
 Mappers uses **two separate PDAs per job**:
 
-**GigEscrow Account** — stores job metadata and lifecycle state.
+**GigEscrow Account** — stores job metadata and lifecycle state, including a 32-byte `spec_hash` commitment (SHA-256 of the canonical spec JSON) committed at `initialize_job`. The oracle refuses to settle any escrow whose hash is all zeros, and rejects submissions whose spec does not hash to the committed value — the spec can no longer be swapped by the submitter.
 
 ```
 seeds = ["gig-escrow", client_pubkey, job_id]
@@ -113,6 +113,14 @@ POST /submit      — trigger AI verification
 ```
 
 When `ORACLE_API_KEY` is configured, `/jobs/:jobId` and `/submit` require it via `X-API-Key` or `Authorization: Bearer` (compared in constant time). The variable is mandatory when `NODE_ENV=production`.
+
+**Submission authorization** — `/submit` additionally requires:
+
+1. **Spec-hash match** — the caller-supplied spec must SHA-256-hash to the escrow's `spec_hash` commitment (escrows without a commitment are rejected with 409).
+2. **Freelancer signature** — an ed25519 signature over `mappers:submit:v1\n{jobId}\n{deliverableType}\n{deliverableHash}` by the escrow's `freelancer` key, verified on-chain-derived pubkey. Only the designated freelancer can trigger settlement, preventing third-party griefing.
+3. **Per-jobId rate limit** — submissions are capped per job to bound retry/DoS abuse.
+
+Direct oracle callers must therefore know the canonical spec (it is public — clients publish it at registration) and hold the freelancer key.
 
 ---
 

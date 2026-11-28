@@ -221,16 +221,34 @@ curl -X PATCH http://localhost:3000/api/jobs/project-alpha-001 \
 POST /api/jobs/:jobId/submit
 ```
 
-Submit a freelancer's deliverable for AI verification. This proxies the request to the oracle middleware, which triggers the dual-model consensus pipeline.
+Submit a freelancer's deliverable for AI verification. This proxies the request to the oracle middleware, which verifies the spec commitment and freelancer signature, then runs the model consensus pipeline.
+
+**Important:** the job spec (`description` + `acceptanceCriteria`) is **not** taken from this request — it is read from the server-side job record registered at creation. The on-chain escrow stores a SHA-256 hash of that spec (`spec_hash`), and the oracle rejects any submission whose spec does not hash to the commitment. `description`/`acceptanceCriteria` fields in the body are accepted for backwards compatibility but ignored.
 
 **Request Body:**
 
-| Field                | Type                                  | Required | Description                          |
-| -------------------- | ------------------------------------- | -------- | ------------------------------------ |
-| `description`        | `string`                              | Yes      | Original job brief                   |
-| `acceptanceCriteria` | `string[]`                            | Yes      | Criteria the deliverable must meet   |
-| `deliverable`        | `string`                              | Yes      | The deliverable content or reference |
-| `deliverableType`    | `"url" \| "ipfs" \| "text" \| "json"` | Yes      | Type of deliverable                  |
+| Field                 | Type                                  | Required | Description                                                         |
+| --------------------- | ------------------------------------- | -------- | ------------------------------------------------------------------- |
+| `deliverable`         | `string`                              | Yes      | The deliverable content or reference                                |
+| `deliverableType`     | `"url" \| "ipfs" \| "text" \| "json"` | Yes      | Type of deliverable                                                 |
+| `freelancerSignature` | `string`                              | Yes      | Base58 ed25519 signature by the escrow's freelancer key (see below) |
+| `description`         | `string`                              | No       | Ignated — spec comes from the job record                            |
+| `acceptanceCriteria`  | `string[]`                            | No       | Ignored — spec comes from the job record                            |
+
+**Freelancer signature:** only the escrow's designated freelancer may trigger verification. Sign the canonical message with the freelancer's Solana keypair — the SDK provides helpers:
+
+```typescript
+import { buildSubmissionMessage, signSubmission } from "@mappers-protocol/sdk";
+
+const message = buildSubmissionMessage({
+  jobId: "project-alpha-001",
+  deliverableType: "url",
+  deliverable: "https://example.com/landing-page",
+});
+const freelancerSignature = signSubmission(freelancerKeypair, message);
+```
+
+The signature binds the jobId, deliverable type, and a SHA-256 hash of the deliverable — it cannot be replayed for different content. Wallet-integrated clients can produce the same signature via `wallet.signMessage(new TextEncoder().encode(message))` and base58-encode the result.
 
 **Example:**
 
@@ -238,10 +256,9 @@ Submit a freelancer's deliverable for AI verification. This proxies the request 
 curl -X POST http://localhost:3000/api/jobs/project-alpha-001/submit \
   -H "Content-Type: application/json" \
   -d '{
-    "description": "Build a landing page with hero section",
-    "acceptanceCriteria": ["Responsive design", "Contact form works"],
     "deliverable": "https://my-project.vercel.app",
-    "deliverableType": "url"
+    "deliverableType": "url",
+    "freelancerSignature": "5KtP...sig"
   }'
 ```
 

@@ -41,7 +41,7 @@ Mappers Protocol v0.1.0 is the first tagged repository release. It establishes t
 | Dashboard       | React 19, Vite, Tailwind CSS, shadcn/ui, and generated TanStack Query hooks                                             |
 | SDK and schemas | TypeScript SDK, OpenAPI source, Zod schemas, and generated React client                                                 |
 | Automation      | CI, Anchor, Security Audit, CodeQL, DCO, semantic-title, wiki-sync, and Dependabot workflows                            |
-| Deployment      | Devnet program `52yt1gCbPeiKP4JYjUVKmMJSgBMMcUx8xRGqozMKX2Mu`                                                           |
+| Deployment      | Devnet program `C2SY2MDge8KLkbxs4AqDBRTvgmaJ1xrBnNpL1oWciWdH`                                                           |
 
 ### Validation
 
