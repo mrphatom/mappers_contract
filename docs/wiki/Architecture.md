@@ -141,6 +141,10 @@ The Oracle middleware dispatches verification requests to Gemini and Claude in p
 | Divergent          | --                 | Escalate to human arbitration       |
 | Sub-threshold      | --                 | Escalate to human arbitration       |
 
+### Single-Provider Mode
+
+When only one model key is configured (`GEMINI_API_KEY` or `ANTHROPIC_API_KEY`), the oracle runs single-provider consensus: that model's verdict decides alone — APPROVED ≥ approval threshold releases payment, REJECTED ≥ rejection threshold refunds the client, anything else escalates. This keeps the service functional with one key but removes the dual-model disagreement protection; a startup warning is logged and both keys are recommended for production.
+
 ### Why Two Models
 
 A single AI gating payments is a single point of failure. Two independent models with different architectures must agree before funds move. Deliverable artifacts are sanitized with XML delimiters to defend against prompt injection.

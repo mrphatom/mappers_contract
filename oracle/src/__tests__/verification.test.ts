@@ -10,6 +10,7 @@ vi.mock("../config", () => ({
       anthropicModel: "claude-sonnet-4-6",
       approvalThreshold: 0.8,
       rejectionThreshold: 0.75,
+      providers: { gemini: true, anthropic: true },
     },
     solana: {
       rpcUrl: "http://localhost:8899",
@@ -55,7 +56,12 @@ vi.mock("@anthropic-ai/sdk", () => {
 
 import { PublicKey } from "@solana/web3.js";
 import BN from "bn.js";
-import { StoredJob, SubmissionArtifact, ModelVerdict, ConsensusOutcome } from "../types";
+import {
+  StoredJob,
+  SubmissionArtifact,
+  ModelVerdict,
+  ConsensusOutcome,
+} from "../types";
 
 // ─── HELPERS ──────────────────────────────────────────────────────────────────
 
@@ -77,7 +83,9 @@ function makeJob(overrides: Partial<StoredJob> = {}): StoredJob {
   };
 }
 
-function makeArtifact(overrides: Partial<SubmissionArtifact> = {}): SubmissionArtifact {
+function makeArtifact(
+  overrides: Partial<SubmissionArtifact> = {},
+): SubmissionArtifact {
   return {
     jobId: "test-verify-001",
     description: "Build a landing page",
@@ -112,7 +120,10 @@ function parseModelResponse(text: string): {
   criteria_met: string[];
   criteria_failed: string[];
 } {
-  const clean = text.replace(/^```json\s*/i, "").replace(/\s*```$/i, "").trim();
+  const clean = text
+    .replace(/^```json\s*/i, "")
+    .replace(/\s*```$/i, "")
+    .trim();
 
   let parsed: ReturnType<typeof parseModelResponse>;
   try {
@@ -124,7 +135,11 @@ function parseModelResponse(text: string): {
   if (!["APPROVED", "REJECTED"].includes(parsed.verdict)) {
     throw new Error(`Invalid verdict value: ${parsed.verdict}`);
   }
-  if (typeof parsed.confidence !== "number" || parsed.confidence < 0 || parsed.confidence > 1) {
+  if (
+    typeof parsed.confidence !== "number" ||
+    parsed.confidence < 0 ||
+    parsed.confidence > 1
+  ) {
     throw new Error(`Invalid confidence value: ${parsed.confidence}`);
   }
 
@@ -133,7 +148,9 @@ function parseModelResponse(text: string): {
     confidence: parsed.confidence,
     reasoning: parsed.reasoning ?? "",
     criteria_met: Array.isArray(parsed.criteria_met) ? parsed.criteria_met : [],
-    criteria_failed: Array.isArray(parsed.criteria_failed) ? parsed.criteria_failed : [],
+    criteria_failed: Array.isArray(parsed.criteria_failed)
+      ? parsed.criteria_failed
+      : [],
   };
 }
 
@@ -141,15 +158,19 @@ function parseModelResponse(text: string): {
 
 function determineOutcome(
   gemini: ModelVerdict,
-  claude: ModelVerdict
+  claude: ModelVerdict,
 ): { outcome: ConsensusOutcome; reasoning: string } {
   const approvalThreshold = 0.8;
   const rejectionThreshold = 0.75;
 
-  const geminiApproved = gemini.verdict === "APPROVED" && gemini.confidence >= approvalThreshold;
-  const claudeApproved = claude.verdict === "APPROVED" && claude.confidence >= approvalThreshold;
-  const geminiRejected = gemini.verdict === "REJECTED" && gemini.confidence >= rejectionThreshold;
-  const claudeRejected = claude.verdict === "REJECTED" && claude.confidence >= rejectionThreshold;
+  const geminiApproved =
+    gemini.verdict === "APPROVED" && gemini.confidence >= approvalThreshold;
+  const claudeApproved =
+    claude.verdict === "APPROVED" && claude.confidence >= approvalThreshold;
+  const geminiRejected =
+    gemini.verdict === "REJECTED" && gemini.confidence >= rejectionThreshold;
+  const claudeRejected =
+    claude.verdict === "REJECTED" && claude.confidence >= rejectionThreshold;
 
   if (geminiApproved && claudeApproved) {
     return {
@@ -222,7 +243,7 @@ describe("parseModelResponse", () => {
 
   it("throws on non-JSON response", () => {
     expect(() => parseModelResponse("This is not JSON")).toThrow(
-      "Model returned non-JSON response"
+      "Model returned non-JSON response",
     );
   });
 
@@ -234,7 +255,9 @@ describe("parseModelResponse", () => {
       criteria_met: [],
       criteria_failed: [],
     });
-    expect(() => parseModelResponse(input)).toThrow("Invalid verdict value: MAYBE");
+    expect(() => parseModelResponse(input)).toThrow(
+      "Invalid verdict value: MAYBE",
+    );
   });
 
   it("throws on confidence < 0", () => {
@@ -318,7 +341,7 @@ describe("parseModelResponse", () => {
 describe("determineOutcome", () => {
   it("returns RELEASE when both models approve above threshold", () => {
     const gemini = makeVerdict({ verdict: "APPROVED", confidence: 0.95 });
-    const claude = makeVerdict({ verdict: "APPROVED", confidence: 0.90 });
+    const claude = makeVerdict({ verdict: "APPROVED", confidence: 0.9 });
 
     const { outcome, reasoning } = determineOutcome(gemini, claude);
     expect(outcome).toBe("RELEASE");
@@ -327,7 +350,7 @@ describe("determineOutcome", () => {
 
   it("returns REFUND when both models reject above threshold", () => {
     const gemini = makeVerdict({ verdict: "REJECTED", confidence: 0.85 });
-    const claude = makeVerdict({ verdict: "REJECTED", confidence: 0.80 });
+    const claude = makeVerdict({ verdict: "REJECTED", confidence: 0.8 });
 
     const { outcome, reasoning } = determineOutcome(gemini, claude);
     expect(outcome).toBe("REFUND");
@@ -344,7 +367,7 @@ describe("determineOutcome", () => {
   });
 
   it("returns ESCALATE when gemini approves below threshold", () => {
-    const gemini = makeVerdict({ verdict: "APPROVED", confidence: 0.70 });
+    const gemini = makeVerdict({ verdict: "APPROVED", confidence: 0.7 });
     const claude = makeVerdict({ verdict: "APPROVED", confidence: 0.95 });
 
     const { outcome } = determineOutcome(gemini, claude);
@@ -353,14 +376,14 @@ describe("determineOutcome", () => {
 
   it("returns ESCALATE when claude approves below threshold", () => {
     const gemini = makeVerdict({ verdict: "APPROVED", confidence: 0.95 });
-    const claude = makeVerdict({ verdict: "APPROVED", confidence: 0.70 });
+    const claude = makeVerdict({ verdict: "APPROVED", confidence: 0.7 });
 
     const { outcome } = determineOutcome(gemini, claude);
     expect(outcome).toBe("ESCALATE");
   });
 
   it("returns ESCALATE when both approve but both below threshold", () => {
-    const gemini = makeVerdict({ verdict: "APPROVED", confidence: 0.60 });
+    const gemini = makeVerdict({ verdict: "APPROVED", confidence: 0.6 });
     const claude = makeVerdict({ verdict: "APPROVED", confidence: 0.65 });
 
     const { outcome } = determineOutcome(gemini, claude);
@@ -368,16 +391,16 @@ describe("determineOutcome", () => {
   });
 
   it("returns ESCALATE when gemini rejects below rejection threshold", () => {
-    const gemini = makeVerdict({ verdict: "REJECTED", confidence: 0.50 });
-    const claude = makeVerdict({ verdict: "REJECTED", confidence: 0.90 });
+    const gemini = makeVerdict({ verdict: "REJECTED", confidence: 0.5 });
+    const claude = makeVerdict({ verdict: "REJECTED", confidence: 0.9 });
 
     const { outcome } = determineOutcome(gemini, claude);
     expect(outcome).toBe("ESCALATE");
   });
 
   it("returns RELEASE at exact approval threshold boundary", () => {
-    const gemini = makeVerdict({ verdict: "APPROVED", confidence: 0.80 });
-    const claude = makeVerdict({ verdict: "APPROVED", confidence: 0.80 });
+    const gemini = makeVerdict({ verdict: "APPROVED", confidence: 0.8 });
+    const claude = makeVerdict({ verdict: "APPROVED", confidence: 0.8 });
 
     const { outcome } = determineOutcome(gemini, claude);
     expect(outcome).toBe("RELEASE");
@@ -392,7 +415,7 @@ describe("determineOutcome", () => {
   });
 
   it("returns ESCALATE when one rejects and one approves both above thresholds", () => {
-    const gemini = makeVerdict({ verdict: "REJECTED", confidence: 0.90 });
+    const gemini = makeVerdict({ verdict: "REJECTED", confidence: 0.9 });
     const claude = makeVerdict({ verdict: "APPROVED", confidence: 0.95 });
 
     const { outcome } = determineOutcome(gemini, claude);
@@ -412,7 +435,7 @@ describe("runConsensus (integration via mocked AI)", () => {
 
     const claudeResponse = JSON.stringify({
       verdict: "APPROVED",
-      confidence: 0.90,
+      confidence: 0.9,
       reasoning: "Criteria satisfied",
       criteria_met: ["Responsive design", "SEO optimized"],
       criteria_failed: [],
@@ -437,6 +460,7 @@ describe("runConsensus (integration via mocked AI)", () => {
           anthropicModel: "claude-sonnet-4-6",
           approvalThreshold: 0.8,
           rejectionThreshold: 0.75,
+          providers: { gemini: true, anthropic: true },
         },
         solana: {
           rpcUrl: "http://localhost:8899",
@@ -476,5 +500,125 @@ describe("runConsensus (integration via mocked AI)", () => {
     expect(result.geminiVerdict.verdict).toBe("APPROVED");
     expect(result.claudeVerdict.verdict).toBe("APPROVED");
     expect(result.processedAt).toBeGreaterThan(0);
+  });
+
+  it("single-provider mode: gemini-only RELEASE on confident approval", async () => {
+    const geminiResponse = JSON.stringify({
+      verdict: "APPROVED",
+      confidence: 0.95,
+      reasoning: "All criteria met",
+      criteria_met: ["Responsive design"],
+      criteria_failed: [],
+    });
+
+    const mockGenerateContent = vi.fn().mockResolvedValue({
+      response: { text: () => geminiResponse },
+    });
+    const mockCreate = vi.fn();
+
+    vi.resetModules();
+
+    vi.doMock("../config", () => ({
+      config: {
+        ai: {
+          geminiApiKey: "fake-gemini-key",
+          anthropicApiKey: "",
+          geminiModel: "gemini-3.5-flash",
+          anthropicModel: "claude-sonnet-4-6",
+          approvalThreshold: 0.8,
+          rejectionThreshold: 0.75,
+          providers: { gemini: true, anthropic: false },
+        },
+        solana: {
+          rpcUrl: "http://localhost:8899",
+          programId: "52yt1gCbPeiKP4JYjUVKmMJSgBMMcUx8xRGqozMKX2Mu",
+          oraclePrivateKey: "fake",
+        },
+        helius: { grpcEndpoint: "fake", apiKey: "fake" },
+        server: { port: 3001 },
+        sentry: { dsn: "", enabled: false },
+        isDev: true,
+      },
+    }));
+
+    vi.doMock("@google/generative-ai", () => ({
+      GoogleGenerativeAI: function () {
+        return {
+          getGenerativeModel: () => ({ generateContent: mockGenerateContent }),
+        };
+      },
+    }));
+
+    vi.doMock("@anthropic-ai/sdk", () => ({
+      default: function () {
+        return { messages: { create: mockCreate } };
+      },
+    }));
+
+    const { runConsensus } = await import("../verification");
+
+    const result = await runConsensus(makeJob(), makeArtifact());
+    expect(result.outcome).toBe("RELEASE");
+    expect(result.geminiVerdict.verdict).toBe("APPROVED");
+    expect(result.claudeVerdict.reasoning).toBe("Provider not configured");
+    expect(mockCreate).not.toHaveBeenCalled();
+  });
+
+  it("single-provider mode: gemini-only ESCALATE on sub-threshold verdict", async () => {
+    const geminiResponse = JSON.stringify({
+      verdict: "APPROVED",
+      confidence: 0.5,
+      reasoning: "Uncertain",
+      criteria_met: [],
+      criteria_failed: [],
+    });
+
+    const mockGenerateContent = vi.fn().mockResolvedValue({
+      response: { text: () => geminiResponse },
+    });
+
+    vi.resetModules();
+
+    vi.doMock("../config", () => ({
+      config: {
+        ai: {
+          geminiApiKey: "fake-gemini-key",
+          anthropicApiKey: "",
+          geminiModel: "gemini-3.5-flash",
+          anthropicModel: "claude-sonnet-4-6",
+          approvalThreshold: 0.8,
+          rejectionThreshold: 0.75,
+          providers: { gemini: true, anthropic: false },
+        },
+        solana: {
+          rpcUrl: "http://localhost:8899",
+          programId: "52yt1gCbPeiKP4JYjUVKmMJSgBMMcUx8xRGqozMKX2Mu",
+          oraclePrivateKey: "fake",
+        },
+        helius: { grpcEndpoint: "fake", apiKey: "fake" },
+        server: { port: 3001 },
+        sentry: { dsn: "", enabled: false },
+        isDev: true,
+      },
+    }));
+
+    vi.doMock("@google/generative-ai", () => ({
+      GoogleGenerativeAI: function () {
+        return {
+          getGenerativeModel: () => ({ generateContent: mockGenerateContent }),
+        };
+      },
+    }));
+
+    vi.doMock("@anthropic-ai/sdk", () => ({
+      default: function () {
+        return { messages: { create: vi.fn() } };
+      },
+    }));
+
+    const { runConsensus } = await import("../verification");
+
+    const result = await runConsensus(makeJob(), makeArtifact());
+    expect(result.outcome).toBe("ESCALATE");
   });
 });

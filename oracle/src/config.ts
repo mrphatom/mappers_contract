@@ -35,12 +35,26 @@ export const config = {
     apiKey: optional("HELIUS_API_KEY", ""),
   },
   ai: {
-    geminiApiKey: required("GEMINI_API_KEY"),
-    anthropicApiKey: required("ANTHROPIC_API_KEY"),
+    // At least one provider key is required (validated below). With only one
+    // configured the oracle runs single-model consensus — automatic
+    // RELEASE/REFUND still works but loses the dual-model disagreement
+    // protection. Set both for production.
+    geminiApiKey: optional("GEMINI_API_KEY", ""),
+    anthropicApiKey: optional("ANTHROPIC_API_KEY", ""),
     geminiModel: optional("GEMINI_MODEL", "gemini-3.5-flash"),
     anthropicModel: optional("ANTHROPIC_MODEL", "claude-sonnet-4-6"),
     approvalThreshold: optionalNumber("APPROVAL_CONFIDENCE_THRESHOLD", 0.8),
     rejectionThreshold: optionalNumber("REJECTION_CONFIDENCE_THRESHOLD", 0.75),
+    providers: (() => {
+      const gemini = !!optional("GEMINI_API_KEY", "");
+      const anthropic = !!optional("ANTHROPIC_API_KEY", "");
+      if (!gemini && !anthropic) {
+        throw new Error(
+          "At least one of GEMINI_API_KEY or ANTHROPIC_API_KEY is required — the oracle cannot verify deliverables without a model provider.",
+        );
+      }
+      return { gemini, anthropic };
+    })(),
   },
   server: {
     port: (() => {

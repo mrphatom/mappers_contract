@@ -145,7 +145,7 @@ cd oracle
 pnpm run dev
 ```
 
-The service requires environment-specific credentials and endpoints. Typical values include `SOLANA_RPC_URL`, `PROGRAM_ID`, `ORACLE_PRIVATE_KEY`, `HELIUS_GRPC_ENDPOINT`, `GEMINI_API_KEY`, and `ANTHROPIC_API_KEY`. `ORACLE_API_KEY` protects `/submit` and job reads — it is **required when `NODE_ENV=production`** (the service refuses to start without it) and optional in development. Keep private keys and API credentials outside version control.
+The service requires environment-specific credentials and endpoints. Typical values include `SOLANA_RPC_URL`, `PROGRAM_ID`, `ORACLE_PRIVATE_KEY`, `GEMINI_API_KEY`, and optionally `HELIUS_GRPC_ENDPOINT` and `ANTHROPIC_API_KEY` (at least one model key is required; both enable dual-model consensus). `ORACLE_API_KEY` protects `/submit` and job reads — it is **required when `NODE_ENV=production`** (the service refuses to start without it) and optional in development. Keep private keys and API credentials outside version control.
 
 ### Run the Anchor Program
 
@@ -171,7 +171,7 @@ The program uses separate state and vault PDAs, stores canonical bumps, enforces
 
 ## Oracle Consensus
 
-The Oracle exposes a Node.js service for job tracking, artifact submission, and verification. It detects escrow activity through an optional Helius Yellowstone gRPC stream plus an always-on RPC reconciler poller (`getProgramAccounts` every `ORACLE_POLL_INTERVAL_SECONDS`, default 30s) that heals missed events and restarts; the pending-job store is persisted to disk (`ORACLE_STORE_PATH`). It uses the program IDL to interpret escrow accounts. The verification implementation remains a dual-model policy: Gemini and Claude produce independent structured verdicts, and divergent or sub-threshold outcomes are not automatically settled.
+The Oracle exposes a Node.js service for job tracking, artifact submission, and verification. It detects escrow activity through an optional Helius Yellowstone gRPC stream plus an always-on RPC reconciler poller (`getProgramAccounts` every `ORACLE_POLL_INTERVAL_SECONDS`, default 30s) that heals missed events and restarts; the pending-job store is persisted to disk (`ORACLE_STORE_PATH`). It uses the program IDL to interpret escrow accounts. The verification implementation supports dual-model consensus (Gemini + Claude must agree) or single-provider mode when only one key is configured — sub-threshold or ambiguous verdicts are never automatically settled.
 
 The protected consensus implementation is `oracle/src/verification.ts`. Model credentials are supplied only through environment variables; no credentials belong in the repository.
 
