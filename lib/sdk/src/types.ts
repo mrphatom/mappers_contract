@@ -29,6 +29,8 @@ export interface GigEscrowAccount {
   status: JobStatus;
   escrowBump: number;
   vaultBump: number;
+  /** Unix timestamp after which anyone may call `refund_after_timeout`. */
+  deadline: BN;
 }
 
 export interface FetchedEscrow {
@@ -43,6 +45,8 @@ export interface InitializeJobParams {
   amount: BN | number | bigint;
   freelancer: PublicKey;
   oracle: PublicKey;
+  /** Settlement window in seconds. Program enforces 3,600–15,552,000. Defaults to 7 days. */
+  durationSeconds?: BN | number | bigint;
 }
 
 export interface ReleasePaymentParams {
@@ -51,6 +55,11 @@ export interface ReleasePaymentParams {
 }
 
 export interface CancelJobParams {
+  escrowPubkey: PublicKey;
+  escrow: GigEscrowAccount;
+}
+
+export interface RefundAfterTimeoutParams {
   escrowPubkey: PublicKey;
   escrow: GigEscrowAccount;
 }

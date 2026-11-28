@@ -2,6 +2,24 @@
 
 All notable changes to Mappers Protocol are documented here. The project follows semantic versioning for release tags.
 
+## [Unreleased]
+
+Post-release fixes found by exercising the SDK and API server end-to-end against a local `solana-test-validator` and PostgreSQL.
+
+### Fixed
+
+- SDK: `lib/sdk/src/idl.ts` and `oracle/idl.json` were stale — missing `duration_seconds`, `refund_after_timeout`, and `deadline`, and using camelCase field names the program never emits. Both are regenerated from `anchor build` output. Anchor 0.32's `BorshCoder` requires the full IDL (types, accounts, errors) to construct, which the hand-written IDL lacked.
+- SDK: fetched `GigEscrow` accounts decode with snake_case wire names (`job_id`, `escrow_bump`, `vault_bump`). `client.ts` now maps them to the camelCase `GigEscrowAccount` shape with a dual snake/camel fallback.
+- SDK: `GigEscrowAccount` gained the `deadline` field; `InitializeJobParams` gained `durationSeconds` (optional, defaults to 7 days via `DEFAULT_JOB_DURATION_SECONDS`); `initializeJob` validates amount and duration bounds client-side before sending.
+- SDK: added `refundAfterTimeout()` — the permissionless post-deadline refund instruction was missing from the client entirely.
+- API server: duplicate `jobId` returned 500 instead of the intended 409 — drizzle-orm wraps pg errors in `DrizzleQueryError`, so the SQLSTATE `23505` lives on `err.cause`, not `err`.
+
+### Verified
+
+- SDK end-to-end on `solana-test-validator`: `initializeJob` (explicit and default duration), `fetchEscrow`/`fetchEscrowByJobId`/`fetchAllEscrows`/`fetchEscrowsByClient`, `releasePayment` (client-signed), `cancelJob` (oracle-signed refund), `refundAfterTimeout` after clock warp (client refunded, escrow closed), re-init after PDA close, and byte-length jobId rejection — 15/15 checks.
+- Oracle HTTP surface: `ORACLE_API_KEY` enforcement (401 without/with wrong key), strict `/submit` body validation, 404 on unknown job, 409 on ambiguous jobId.
+- API server against real PostgreSQL: schema push, authenticated CRUD, duplicate → 409, PATCH status, pubkey validation, stats, oracle health proxy, and `/jobs/:jobId/submit` proxying to the oracle with correct upstream error forwarding.
+
 ## [0.1.1] - 2026-11-28
 
 A security-hardening release. It resolves the failing Security Audit workflow, closes several oracle/API-server authorization and injection gaps, fixes an on-chain job-ID collision that could resolve the wrong escrow, and adds local on-chain verification evidence.
