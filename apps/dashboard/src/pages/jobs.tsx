@@ -1,28 +1,32 @@
 import { useState } from "react";
 import { Link } from "wouter";
-import { Search, ArrowUpRight, SlidersHorizontal } from "lucide-react";
+import { motion } from "framer-motion";
+import { Search, ArrowUpRight, Plus } from "lucide-react";
 import { useListJobs } from "@workspace/api-client-react";
 import { StatusBadge } from "@/components/status-badge";
-import { JobCard } from "@/components/job-card";
 import { formatLamports, truncatePubkey, formatDate } from "@/lib/format";
+import {
+  Reveal,
+  SpotlightCard,
+  Stagger,
+  staggerItem,
+} from "@/components/motion";
+import { Panel } from "@/components/ui-bits";
 
 type StatusFilter = "all" | "pending" | "completed" | "cancelled";
 
-const STATUS_TABS: { value: StatusFilter; label: string }[] = [
+const TABS: { value: StatusFilter; label: string }[] = [
   { value: "all", label: "All" },
   { value: "pending", label: "Pending" },
-  { value: "completed", label: "Completed" },
-  { value: "cancelled", label: "Cancelled" },
+  { value: "completed", label: "Settled" },
+  { value: "cancelled", label: "Refunded" },
 ];
 
-const TAB_COLORS: Record<StatusFilter, string> = {
-  all: "bg-white/10 text-white border-white/20",
-  pending:
-    "bg-amber-400/15 text-amber-300 border-amber-400/30 shadow-[0_0_12px_rgba(251,191,36,0.1)]",
-  completed:
-    "bg-emerald-400/15 text-emerald-300 border-emerald-400/30 shadow-[0_0_12px_rgba(20,241,149,0.1)]",
-  cancelled:
-    "bg-rose-400/15 text-rose-300 border-rose-400/30 shadow-[0_0_12px_rgba(244,63,94,0.1)]",
+const TAB_DOT: Record<StatusFilter, string> = {
+  all: "#94a3b8",
+  pending: "#fbbf24",
+  completed: "#2dffb3",
+  cancelled: "#fb7185",
 };
 
 export default function Jobs() {
@@ -39,194 +43,227 @@ export default function Jobs() {
     return (
       job.jobId.toLowerCase().includes(q) ||
       job.clientPubkey.toLowerCase().includes(q) ||
-      job.freelancerPubkey.toLowerCase().includes(q)
+      job.freelancerPubkey.toLowerCase().includes(q) ||
+      (job.description ?? "").toLowerCase().includes(q)
     );
   });
 
   return (
     <div className="flex-1 flex flex-col">
       {/* Header */}
-      <div className="relative px-5 md:px-8 py-6 md:py-7 border-b border-white/[0.05] overflow-hidden">
-        <div className="absolute inset-0 bg-gradient-to-r from-purple-500/[0.02] via-transparent to-emerald-500/[0.02]" />
-        <div className="relative flex items-center justify-between gap-4">
-          <div>
-            <h1 className="text-2xl md:text-3xl font-bold tracking-tight text-white">
-              All Jobs
-            </h1>
-            <p className="text-[10px] text-white/30 font-mono mt-1">
-              {isLoading
-                ? "Loading…"
-                : `${filtered.length} escrow${filtered.length !== 1 ? "s" : ""}`}
-            </p>
-          </div>
-          <Link
-            href="/jobs/new"
-            className="shrink-0 flex items-center gap-2 px-4 py-2.5 text-xs font-mono font-bold rounded-xl bg-gradient-to-r from-emerald-500 to-emerald-400 text-black hover:from-emerald-400 hover:to-emerald-300 active:scale-[0.97] transition-all duration-200 shadow-[0_0_24px_rgba(20,241,149,0.2)]"
-          >
-            + New Job
-          </Link>
-        </div>
-      </div>
-
-      {/* Filters */}
-      <div className="px-5 md:px-8 py-4 border-b border-white/[0.05] space-y-3">
-        {/* Status filter pills */}
-        <div className="flex items-center gap-2 flex-wrap">
-          <SlidersHorizontal className="w-3.5 h-3.5 text-white/20 shrink-0" />
-          {STATUS_TABS.map(({ value, label }) => (
-            <button
-              key={value}
-              onClick={() => setStatusFilter(value)}
-              className={`px-3.5 py-1.5 text-[10px] font-mono font-medium tracking-wide rounded-full border transition-all duration-200 ${
-                statusFilter === value
-                  ? TAB_COLORS[value]
-                  : "bg-white/[0.03] text-white/30 border-white/[0.07] hover:bg-white/[0.06] hover:text-white/60"
-              }`}
-            >
-              {label}
-            </button>
-          ))}
-        </div>
-
-        {/* Search */}
-        <div className="relative">
-          <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-white/25 pointer-events-none" />
-          <input
-            type="search"
-            placeholder="Search by job ID, client, or freelancer…"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            className="w-full pl-9 pr-4 py-2.5 text-xs font-mono glass rounded-xl placeholder:text-white/20 text-white/80 outline-none focus:border-emerald-500/30 focus:shadow-[0_0_16px_rgba(20,241,149,0.06)] transition-all duration-200 min-h-[40px]"
-          />
-        </div>
-      </div>
-
-      {/* Content */}
-      <div className="flex-1 overflow-y-auto p-5 md:p-8">
-        {/* Mobile cards */}
-        <div className="md:hidden space-y-3">
-          {isLoading ? (
-            Array.from({ length: 6 }).map((_, i) => (
-              <div key={i} className="glass rounded-2xl p-5 shimmer h-36" />
-            ))
-          ) : filtered.length === 0 ? (
-            <div className="glass rounded-2xl px-6 py-14 text-center">
-              <p className="text-sm text-white/30 font-mono mb-2">
-                {search ? "No jobs match your search." : "No jobs yet."}
-              </p>
-              {!search && (
-                <Link
-                  href="/jobs/new"
-                  className="text-xs text-emerald-400 font-mono hover:text-emerald-300 transition-colors inline-flex items-center gap-1"
-                >
-                  Create your first escrow <ArrowUpRight className="w-3 h-3" />
-                </Link>
-              )}
+      <div className="relative px-5 md:px-10 pt-5 md:pt-7 pb-5 border-b border-white/[0.05]">
+        <div className="max-w-6xl mx-auto">
+          <Reveal>
+            <span className="eyebrow !text-[#2dffb3]/80 block mb-2">
+              Escrow registry
+            </span>
+            <div className="flex items-end justify-between gap-4">
+              <h1 className="display text-3xl md:text-5xl font-bold tracking-tight text-white">
+                All escrows
+              </h1>
+              <Link
+                href="/jobs/new"
+                className="btn-primary !min-h-[42px] !px-4 shrink-0"
+              >
+                <Plus className="w-4 h-4" />
+                <span className="hidden sm:inline">New escrow</span>
+              </Link>
             </div>
-          ) : (
-            filtered.map((job) => <JobCard key={job.id} job={job} />)
-          )}
+            <p className="text-[11px] font-mono text-white/35 mt-2">
+              {isLoading
+                ? "Syncing registry…"
+                : `${filtered.length} record${filtered.length !== 1 ? "s" : ""} on devnet`}
+            </p>
+          </Reveal>
         </div>
+      </div>
 
-        {/* Desktop glass table */}
-        <div className="hidden md:block glass rounded-2xl overflow-hidden">
-          <div className="overflow-x-auto">
-            <table className="w-full text-xs font-mono">
-              <thead>
-                <tr className="border-b border-white/[0.05] bg-white/[0.02]">
-                  {[
-                    "Job ID",
-                    "Client",
-                    "Freelancer",
-                    "Amount",
-                    "Status",
-                    "Created",
-                    "",
-                  ].map((h) => (
-                    <th
-                      key={h}
-                      className="text-left text-[9px] text-white/25 font-normal px-5 py-3.5 uppercase tracking-[0.12em] whitespace-nowrap"
-                    >
-                      {h}
-                    </th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {isLoading ? (
-                  Array.from({ length: 8 }).map((_, i) => (
-                    <tr key={i} className="border-b border-white/[0.04]">
-                      {Array.from({ length: 7 }).map((__, j) => (
-                        <td key={j} className="px-5 py-4">
-                          <div
-                            className="h-2.5 bg-white/[0.05] rounded-full animate-pulse"
-                            style={{ width: `${40 + ((j * 17) % 40)}px` }}
-                          />
-                        </td>
-                      ))}
-                    </tr>
-                  ))
-                ) : filtered.length === 0 ? (
-                  <tr>
-                    <td
-                      colSpan={7}
-                      className="px-5 py-16 text-center text-white/25"
-                    >
-                      {search
-                        ? "No jobs match your search."
-                        : "No jobs yet — create your first escrow."}
-                    </td>
-                  </tr>
-                ) : (
-                  filtered.map((job) => (
-                    <tr
-                      key={job.id}
-                      className="border-b border-white/[0.04] last:border-b-0 hover:bg-white/[0.03] transition-colors group"
-                    >
-                      <td className="px-5 py-4">
-                        <Link
-                          href={`/jobs/${job.jobId}`}
-                          className="text-emerald-400/80 hover:text-emerald-400 transition-colors font-semibold"
-                        >
-                          {job.jobId}
-                        </Link>
-                      </td>
-                      <td
-                        className="px-5 py-4 text-white/35"
-                        title={job.clientPubkey}
-                      >
-                        {truncatePubkey(job.clientPubkey)}
-                      </td>
-                      <td
-                        className="px-5 py-4 text-white/35"
-                        title={job.freelancerPubkey}
-                      >
-                        {truncatePubkey(job.freelancerPubkey)}
-                      </td>
-                      <td className="px-5 py-4 text-emerald-400/70 font-semibold">
-                        ◎ {formatLamports(job.amountLamports)}
-                      </td>
-                      <td className="px-5 py-4">
-                        <StatusBadge status={job.status} />
-                      </td>
-                      <td className="px-5 py-4 text-white/25 whitespace-nowrap">
-                        {formatDate(job.createdAt)}
-                      </td>
-                      <td className="px-5 py-4 text-right">
-                        <Link
-                          href={`/jobs/${job.jobId}`}
-                          className="inline-flex items-center gap-1 text-[10px] text-white/20 group-hover:text-emerald-400/60 transition-colors"
-                        >
-                          View <ArrowUpRight className="w-3 h-3" />
-                        </Link>
-                      </td>
-                    </tr>
-                  ))
-                )}
-              </tbody>
-            </table>
+      {/* Filter bar */}
+      <div className="px-5 md:px-10 py-4 border-b border-white/[0.05]">
+        <div className="max-w-6xl mx-auto flex flex-col sm:flex-row sm:items-center gap-3">
+          <div className="flex items-center gap-1.5 flex-wrap">
+            {TABS.map(({ value, label }) => {
+              const active = statusFilter === value;
+              return (
+                <button
+                  key={value}
+                  onClick={() => setStatusFilter(value)}
+                  className={`relative flex items-center gap-2 px-3.5 py-2 text-[10px] font-mono font-medium rounded-full border transition-colors duration-200 ${
+                    active
+                      ? "text-white"
+                      : "text-white/35 border-white/[0.07] bg-white/[0.02] hover:text-white/70 hover:border-white/[0.14]"
+                  }`}
+                >
+                  {active && (
+                    <motion.span
+                      layoutId="jobs-tab-pill"
+                      className="absolute inset-0 rounded-full border border-white/[0.12] bg-white/[0.07]"
+                      transition={{
+                        type: "spring",
+                        stiffness: 500,
+                        damping: 35,
+                      }}
+                    />
+                  )}
+                  <span
+                    className="relative w-1.5 h-1.5 rounded-full"
+                    style={{ background: TAB_DOT[value] }}
+                  />
+                  <span className="relative">{label}</span>
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="relative sm:ml-auto sm:w-72">
+            <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-white/25 pointer-events-none" />
+            <input
+              type="search"
+              placeholder="Filter by ID, key, or description…"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              className="field !py-2.5 !pl-9 !text-[11px] w-full"
+            />
           </div>
         </div>
+      </div>
+
+      {/* List */}
+      <div className="flex-1 px-5 md:px-10 py-6 max-w-6xl mx-auto w-full">
+        <Panel className="!rounded-3xl">
+          {/* Desktop rows */}
+          <div className="hidden md:block">
+            <div className="grid grid-cols-[1.1fr_0.8fr_0.8fr_0.5fr_0.6fr_0.7fr] gap-4 px-5 py-3 border-b border-white/[0.05]">
+              {[
+                "Escrow",
+                "Client",
+                "Freelancer",
+                "Amount",
+                "Status",
+                "Created",
+              ].map((h) => (
+                <span key={h} className="eyebrow !text-white/20">
+                  {h}
+                </span>
+              ))}
+            </div>
+            <Stagger>
+              {isLoading ? (
+                Array.from({ length: 6 }).map((_, i) => (
+                  <div
+                    key={i}
+                    className="px-5 py-4 border-b border-white/[0.03]"
+                  >
+                    <div className="h-3 bg-white/[0.05] rounded-full animate-pulse w-3/4" />
+                  </div>
+                ))
+              ) : filtered.length === 0 ? (
+                <div className="px-6 py-16 text-center">
+                  <p className="text-white/30 font-mono text-sm">
+                    {search ? "No escrows match." : "Registry empty."}
+                  </p>
+                </div>
+              ) : (
+                filtered.map((job) => {
+                  const accent =
+                    job.status === "completed"
+                      ? "#2dffb3"
+                      : job.status === "cancelled"
+                        ? "#fb7185"
+                        : "#fbbf24";
+                  return (
+                    <motion.div
+                      key={job.id}
+                      variants={staggerItem}
+                      className="group relative"
+                    >
+                      <span
+                        className="absolute left-0 top-3 bottom-3 w-[2px] rounded-full opacity-50 group-hover:opacity-100 transition-opacity z-10"
+                        style={{
+                          background: accent,
+                          boxShadow: `0 0 12px ${accent}66`,
+                        }}
+                      />
+                      <SpotlightCard className="block">
+                        <Link
+                          href={`/jobs/${job.jobId}`}
+                          className="grid grid-cols-[1.1fr_0.8fr_0.8fr_0.5fr_0.6fr_0.7fr] gap-4 items-center pl-6 pr-5 py-5 border-b border-white/[0.03] last:border-b-0 hover:bg-white/[0.03] transition-colors"
+                        >
+                          <span className="min-w-0">
+                            <span className="block text-base font-mono font-bold text-[#2dffb3]/90 truncate group-hover:text-[#2dffb3] transition-colors">
+                              {job.jobId}
+                            </span>
+                            {job.description && (
+                              <span className="block text-[10px] font-mono text-white/25 truncate mt-1">
+                                {job.description}
+                              </span>
+                            )}
+                          </span>
+                          <span
+                            className="text-[11px] font-mono text-white/40 truncate"
+                            title={job.clientPubkey}
+                          >
+                            {truncatePubkey(job.clientPubkey)}
+                          </span>
+                          <span
+                            className="text-[11px] font-mono text-white/40 truncate"
+                            title={job.freelancerPubkey}
+                          >
+                            {truncatePubkey(job.freelancerPubkey)}
+                          </span>
+                          <span className="text-[12px] font-mono text-[#2dffb3] tabular-nums">
+                            ◎ {formatLamports(job.amountLamports)}
+                          </span>
+                          <span>
+                            <StatusBadge status={job.status} />
+                          </span>
+                          <span className="flex items-center justify-between gap-2">
+                            <span className="text-[10px] font-mono text-white/25 whitespace-nowrap">
+                              {formatDate(job.createdAt)}
+                            </span>
+                            <ArrowUpRight className="w-4 h-4 text-white/15 group-hover:text-[#2dffb3] group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-all" />
+                          </span>
+                        </Link>
+                      </SpotlightCard>
+                    </motion.div>
+                  );
+                })
+              )}
+            </Stagger>
+          </div>
+
+          {/* Mobile rows */}
+          <div className="md:hidden divide-y divide-white/[0.04]">
+            {isLoading ? (
+              Array.from({ length: 6 }).map((_, i) => (
+                <div key={i} className="px-5 py-5 shimmer h-20" />
+              ))
+            ) : filtered.length === 0 ? (
+              <div className="px-6 py-16 text-center text-white/30 font-mono text-sm">
+                {search ? "No escrows match." : "Registry empty."}
+              </div>
+            ) : (
+              filtered.map((job) => (
+                <Link
+                  key={job.id}
+                  href={`/jobs/${job.jobId}`}
+                  className="flex items-center justify-between gap-3 px-5 py-4 active:bg-white/[0.03] transition-colors"
+                >
+                  <div className="min-w-0">
+                    <div className="text-sm font-mono font-bold text-[#2dffb3]/90 truncate">
+                      {job.jobId}
+                    </div>
+                    <div className="text-[10px] font-mono text-white/30 mt-1 truncate">
+                      ◎ {formatLamports(job.amountLamports)} ·{" "}
+                      {truncatePubkey(job.freelancerPubkey)}
+                    </div>
+                  </div>
+                  <StatusBadge status={job.status} />
+                </Link>
+              ))
+            )}
+          </div>
+        </Panel>
       </div>
     </div>
   );
