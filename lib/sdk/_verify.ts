@@ -4,10 +4,7 @@
 import { Connection, Keypair, PublicKey } from "@solana/web3.js";
 import * as anchor from "@coral-xyz/anchor";
 import { MappersClient } from "./src/client.js";
-import {
-  buildSubmissionMessage,
-  signSubmission,
-} from "./src/spec.js";
+import { buildSubmissionMessage, signSubmission } from "./src/spec.js";
 
 const RPC = "http://localhost:8899";
 const API = "http://localhost:3000/api";
@@ -199,7 +196,9 @@ async function main() {
   );
 
   const failed = results.filter((r) => r.startsWith("FAIL"));
-  console.log(`\n${results.length - failed.length}/${results.length} checks passed`);
+  console.log(
+    `\n${results.length - failed.length}/${results.length} checks passed`,
+  );
   if (failed.length) process.exit(1);
 }
 
