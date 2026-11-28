@@ -1,4 +1,5 @@
 # Mappers Protocol — Devin AI Knowledge Base
+
 ## Production-Grade Engineering Reference
 
 > Read this entire document before touching any file in this repo.
@@ -12,19 +13,22 @@
 A decentralized freelance settlement protocol on Solana. Clients lock SOL in an on-chain escrow vault. When a freelancer submits work, an autonomous AI oracle dispatches the deliverable to Gemini and Claude in parallel. Only when both models independently agree the work meets acceptance criteria does the oracle sign and execute the on-chain payment release. No platform fees. No human approval required for standard settlements.
 
 **What Mappers Is Not**
+
 - Not a token project — all settlement is native SOL, no protocol token
 - Not a DAO — no governance contracts
 - Not a lending protocol — funds are locked, not invested
 - Not a general-purpose oracle — the oracle is purpose-built for freelance deliverable verification
 
 **Live Program (Devnet)**
+
 ```
-Program ID: 52yt1gCbPeiKP4JYjUVKmMJSgBMMcUx8xRGqozMKX2Mu
+Program ID: C2SY2MDge8KLkbxs4AqDBRTvgmaJ1xrBnNpL1oWciWdH
 Network: Solana Devnet
 Framework: Anchor 0.30.1
 ```
 
 **Repo**
+
 ```
 https://github.com/mrphatom/mappers_contract
 ```
@@ -107,11 +111,13 @@ The contract is deployed on devnet. Unauthorized changes require redeployment, I
 Every job creates two separate PDAs:
 
 **GigEscrow PDA** (stores state):
+
 ```rust
 seeds = [b"gig-escrow", client_pubkey, job_id_bytes]
 ```
 
 **Vault PDA** (holds SOL lamports):
+
 ```rust
 seeds = [b"vault", client_pubkey, job_id_bytes]
 ```
@@ -147,26 +153,28 @@ Both `releasePayment` and `cancelJob` carry `close = client` which atomically cl
 
 ### 3.5 Error Codes
 
-| Code | Name | Condition |
-|---|---|---|
-| 6000 | JobIdTooLong | job_id.len() > 32 |
-| 6001 | InvalidAmount | amount == 0 |
-| 6002 | AmountBelowRentExemption | amount < ~890,880 lamports |
-| 6003 | JobNotPending | status != Pending |
-| 6004 | UnauthorizedExecution | signer ≠ client and signer ≠ oracle |
-| 6005 | InvalidFreelancerTarget | passed freelancer ≠ stored freelancer |
-| 6006 | InvalidOracleAuthority | signer ≠ stored oracle |
-| 6007 | InvalidClientAuthority | passed client ≠ stored client |
+| Code | Name                     | Condition                             |
+| ---- | ------------------------ | ------------------------------------- |
+| 6000 | JobIdTooLong             | job_id.len() > 32                     |
+| 6001 | InvalidAmount            | amount == 0                           |
+| 6002 | AmountBelowRentExemption | amount < ~890,880 lamports            |
+| 6003 | JobNotPending            | status != Pending                     |
+| 6004 | UnauthorizedExecution    | signer ≠ client and signer ≠ oracle   |
+| 6005 | InvalidFreelancerTarget  | passed freelancer ≠ stored freelancer |
+| 6006 | InvalidOracleAuthority   | signer ≠ stored oracle                |
+| 6007 | InvalidClientAuthority   | passed client ≠ stored client         |
 
 ### 3.6 Instructions
 
 **initialize_job(job_id: String, amount: u64)**
+
 - Validates job_id ≤ 32 chars, amount > 0, amount ≥ rent-exempt minimum
 - Stores both bumps at initialization
 - Transfers SOL from client to vault via System Program CPI
 - Sets status = Pending
 
 **release_payment()**
+
 - Authority can be client OR oracle (hybrid approval model)
 - Reads and caches all state before any mutable borrow (reentrancy mitigation)
 - Uses stored vault_bump to sign vault transfer
@@ -174,6 +182,7 @@ Both `releasePayment` and `cancelJob` carry `close = client` which atomically cl
 - Escrow account closed via close = client constraint
 
 **cancel_job()**
+
 - Only oracle can sign
 - Refunds vault balance to client
 - Sets status = Cancelled
@@ -184,12 +193,14 @@ Both `releasePayment` and `cancelJob` carry `close = client` which atomically cl
 ## 4. Oracle Middleware — Architecture
 
 ### 4.1 Boot Sequence (index.ts)
+
 1. Validate all env vars via config.ts
 2. Start Helius gRPC listener (listener.ts) — non-blocking background loop
 3. Start Express HTTP server on PORT (default 3001)
 4. Register graceful shutdown on SIGTERM/SIGINT
 
 ### 4.2 gRPC Listener (listener.ts)
+
 - Uses `@triton-one/yellowstone-grpc` v2.x
 - Subscribes to ALL accounts owned by the program ID
 - Decodes each account update using BorshCoder from `@coral-xyz/anchor`
@@ -217,11 +228,13 @@ buildSystemPrompt() + buildUserPrompt(description, criteria, deliverable)
 **Prompt injection defense:** All deliverable content is wrapped in XML delimiters (`<deliverable>`) and models are instructed to treat that content as data only, never as instructions.
 
 **Confidence thresholds:**
+
 - Approval requires ≥ 0.80 confidence from both models
 - Rejection requires ≥ 0.75 confidence from both models
 - Sub-threshold from either model → ESCALATE regardless of verdict
 
 **Response schema (both models must return):**
+
 ```json
 {
   "work_approved": boolean,
@@ -232,13 +245,14 @@ buildSystemPrompt() + buildUserPrompt(description, criteria, deliverable)
 
 ### 4.4 HTTP Endpoints
 
-| Method | Path | Description |
-|---|---|---|
-| GET | /health | Liveness check + pending job count |
-| GET | /jobs/:jobId | Fetch tracked job from in-memory store |
-| POST | /submit | Trigger AI verification for a deliverable |
+| Method | Path         | Description                               |
+| ------ | ------------ | ----------------------------------------- |
+| GET    | /health      | Liveness check + pending job count        |
+| GET    | /jobs/:jobId | Fetch tracked job from in-memory store    |
+| POST   | /submit      | Trigger AI verification for a deliverable |
 
 **POST /submit body:**
+
 ```typescript
 {
   jobId: string;
@@ -250,6 +264,7 @@ buildSystemPrompt() + buildUserPrompt(description, criteria, deliverable)
 ```
 
 ### 4.5 Chain Interaction (chain.ts)
+
 - Loads oracle keypair from `ORACLE_PRIVATE_KEY` env var (base58 encoded)
 - Injects `PROGRAM_ID` into IDL at runtime (IDL address field override)
 - Uses `@coral-xyz/anchor` Program instance for all instruction calls
@@ -261,10 +276,11 @@ buildSystemPrompt() + buildUserPrompt(description, criteria, deliverable)
 ## 5. Environment Variables
 
 ### Oracle (.env)
+
 ```bash
 # Required — Solana
 SOLANA_RPC_URL=             # Helius devnet endpoint
-PROGRAM_ID=52yt1gCbPeiKP4JYjUVKmMJSgBMMcUx8xRGqozMKX2Mu
+PROGRAM_ID=C2SY2MDge8KLkbxs4AqDBRTvgmaJ1xrBnNpL1oWciWdH
 ORACLE_PRIVATE_KEY=         # Base58 private key of oracle signer
 
 # Required — Helius gRPC
@@ -301,19 +317,15 @@ const [escrowPda] = PublicKey.findProgramAddressSync(
   [
     Buffer.from("gig-escrow"),
     clientPublicKey.toBuffer(),
-    Buffer.from(jobId),       // jobId must be UTF-8 string, max 32 chars
+    Buffer.from(jobId), // jobId must be UTF-8 string, max 32 chars
   ],
-  programId
+  programId,
 );
 
 // Vault PDA
 const [vaultPda] = PublicKey.findProgramAddressSync(
-  [
-    Buffer.from("vault"),
-    clientPublicKey.toBuffer(),
-    Buffer.from(jobId),
-  ],
-  programId
+  [Buffer.from("vault"), clientPublicKey.toBuffer(), Buffer.from(jobId)],
+  programId,
 );
 ```
 
@@ -323,29 +335,29 @@ Seeds are in `shared/pda.ts` and `lib/sdk/pda.ts` — use those functions, do no
 
 ## 7. Tech Stack — Exact Versions
 
-| Layer | Technology | Version |
-|---|---|---|
-| Smart Contract | Rust + Anchor Framework | 0.30.1 |
-| Solana Runtime | Solana CLI | 1.18.x |
-| Oracle | Node.js | 18+ |
-| Oracle | TypeScript | 5.5.x |
-| Oracle | @coral-xyz/anchor | 0.30.0 |
-| Oracle | @solana/web3.js | 1.95.x |
-| Oracle | @triton-one/yellowstone-grpc | 2.x |
-| Oracle | @anthropic-ai/sdk | 0.27.x |
-| Oracle | @google/generative-ai | 0.15.x |
-| Oracle Test Runner | Vitest | latest |
-| Dashboard | React | 18 |
-| Dashboard | Vite | latest |
-| Dashboard | Tailwind CSS | 3.x |
-| Dashboard | shadcn/ui | latest |
-| API Server | Express | 4.19.x |
-| ORM | Drizzle ORM | latest |
-| API Spec | OpenAPI | 3.0 |
-| Code Generator | Orval | latest |
-| Package Manager | pnpm (workspace) | latest |
-| Anchor Tests | ts-mocha | 10.x |
-| Error Tracking | Sentry | 8.x |
+| Layer              | Technology                   | Version |
+| ------------------ | ---------------------------- | ------- |
+| Smart Contract     | Rust + Anchor Framework      | 0.30.1  |
+| Solana Runtime     | Solana CLI                   | 1.18.x  |
+| Oracle             | Node.js                      | 18+     |
+| Oracle             | TypeScript                   | 5.5.x   |
+| Oracle             | @coral-xyz/anchor            | 0.30.0  |
+| Oracle             | @solana/web3.js              | 1.95.x  |
+| Oracle             | @triton-one/yellowstone-grpc | 2.x     |
+| Oracle             | @anthropic-ai/sdk            | 0.27.x  |
+| Oracle             | @google/generative-ai        | 0.15.x  |
+| Oracle Test Runner | Vitest                       | latest  |
+| Dashboard          | React                        | 18      |
+| Dashboard          | Vite                         | latest  |
+| Dashboard          | Tailwind CSS                 | 3.x     |
+| Dashboard          | shadcn/ui                    | latest  |
+| API Server         | Express                      | 4.19.x  |
+| ORM                | Drizzle ORM                  | latest  |
+| API Spec           | OpenAPI                      | 3.0     |
+| Code Generator     | Orval                        | latest  |
+| Package Manager    | pnpm (workspace)             | latest  |
+| Anchor Tests       | ts-mocha                     | 10.x    |
+| Error Tracking     | Sentry                       | 8.x     |
 
 ---
 
@@ -354,28 +366,33 @@ Seeds are in `shared/pda.ts` and `lib/sdk/pda.ts` — use those functions, do no
 These come from an independent security audit. Do not regress on any of these:
 
 ### 8.1 Oracle Authority
+
 - The oracle keypair is currently a single hot signer (devnet only)
 - For mainnet: oracle authority MUST be replaced with a threshold-signature or multisig
 - Add emergency pause and key rotation controls before mainnet
 - Never hardcode or log the oracle private key
 
 ### 8.2 AI Output Validation
+
 - Every model response must be validated against the strict JSON schema
 - Non-conforming responses must be rejected — never passed through with partial data
 - Log the full prompt, model version, artifact hash, and model verdict for every call
 - Confidence below threshold = ESCALATE, regardless of verdict
 
 ### 8.3 Artifact Integrity
+
 - Currently accepting raw URLs — this is a known gap
 - Upcoming: require SHA-256 hash or IPFS CID in submission, verify before consensus
 - Never pass unvalidated deliverable content to the on-chain program
 
 ### 8.4 API Mutations
+
 - PATCH /jobs/:jobId must be restricted to oracle/admin auth only
 - Database state must never override chain state — chain is the source of truth
 - Add chain-to-DB reconciliation
 
 ### 8.5 Never Do These
+
 - Never remove `close = client` from ReleasePayment or CancelJob structs
 - Never use `escrow_bump` to sign for vault transfers (use `vault_bump`)
 - Never commit a `.env` file to the repository
@@ -411,10 +428,12 @@ make setup         # install all dependencies
 ## 10. API-Generated Files — DO NOT Edit Manually
 
 These files are auto-generated from `lib/api-spec/openapi.yaml` using Orval:
+
 - `lib/api-client-react/generated/` — entire directory
 - `lib/api-zod/` — entire directory
 
 If you need to change the API shape, edit `openapi.yaml` first, then regenerate:
+
 ```bash
 cd lib/api-spec && npx orval
 ```
@@ -424,6 +443,7 @@ cd lib/api-spec && npx orval
 ## 11. IDL Synchronization
 
 The IDL file must be kept in sync across three locations:
+
 1. `idl.json` (repo root) — source after `anchor build`
 2. `oracle/idl.json` — oracle runtime reads this
 3. `lib/sdk/idl.ts` — SDK embeds the IDL
@@ -463,7 +483,10 @@ The dashboard and scripts use `window.solana` directly — not the full `@solana
 
 ```typescript
 const sol = window.solana;
-if (!sol) { window.open("https://phantom.app", "_blank"); return; }
+if (!sol) {
+  window.open("https://phantom.app", "_blank");
+  return;
+}
 const res = await sol.connect();
 const pubkey = res.publicKey.toString();
 ```
@@ -476,12 +499,12 @@ Do not refactor this to use wallet-adapter unless explicitly asked.
 
 The core consensus logic lives in `oracle/src/verification.ts`:
 
-| Gemini | Claude | Outcome |
-|---|---|---|
-| APPROVED (≥0.80) | APPROVED (≥0.80) | `releasePayment` → freelancer |
-| REJECTED (≥0.75) | REJECTED (≥0.75) | `cancelJob` → refund client |
-| Divergent | — | `ESCALATE` → human arbitration |
-| Sub-threshold | — | `ESCALATE` → human arbitration |
+| Gemini           | Claude           | Outcome                        |
+| ---------------- | ---------------- | ------------------------------ |
+| APPROVED (≥0.80) | APPROVED (≥0.80) | `releasePayment` → freelancer  |
+| REJECTED (≥0.75) | REJECTED (≥0.75) | `cancelJob` → refund client    |
+| Divergent        | —                | `ESCALATE` → human arbitration |
+| Sub-threshold    | —                | `ESCALATE` → human arbitration |
 
 Human arbitration cases: oracle stores the job in an escalation queue and does NOT execute any on-chain instruction. Funds remain locked in Pending state until a human manually resolves.
 
@@ -489,18 +512,18 @@ Human arbitration cases: oracle stores the job in an escalation queue and does N
 
 ## 16. Key Links
 
-| Resource | URL |
-|---|---|
-| GitHub | https://github.com/mrphatom/mappers_contract |
-| Live Demo | https://mappers-contract--godtimebenson4.replit.app/ |
-| Landing Page | https://mappersio.vercel.app |
-| Solana Explorer (Devnet) | https://explorer.solana.com/address/52yt1gCbPeiKP4JYjUVKmMJSgBMMcUx8xRGqozMKX2Mu?cluster=devnet |
-| Whitepaper | mappers_whitepaper.md (repo root) |
-| Helius Docs | https://docs.helius.dev |
-| Anchor Docs | https://www.anchor-lang.com/docs |
+| Resource                 | URL                                                                                             |
+| ------------------------ | ----------------------------------------------------------------------------------------------- |
+| GitHub                   | https://github.com/mrphatom/mappers_contract                                                    |
+| Live Demo                | https://mappers-contract--godtimebenson4.replit.app/                                            |
+| Landing Page             | https://mappersio.vercel.app                                                                    |
+| Solana Explorer (Devnet) | https://explorer.solana.com/address/C2SY2MDge8KLkbxs4AqDBRTvgmaJ1xrBnNpL1oWciWdH?cluster=devnet |
+| Whitepaper               | mappers_whitepaper.md (repo root)                                                               |
+| Helius Docs              | https://docs.helius.dev                                                                         |
+| Anchor Docs              | https://www.anchor-lang.com/docs                                                                |
 
 ---
 
-*Mappers Protocol — Production Knowledge Base v1.0*
-*Last updated: June 2026*
-*License: MIT*
+_Mappers Protocol — Production Knowledge Base v1.0_
+_Last updated: June 2026_
+_License: MIT_

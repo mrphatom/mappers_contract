@@ -27,6 +27,9 @@ export interface EscrowAccounts {
 // Default duration: 7 days (within the 1 hour–180 day valid range).
 export const DEFAULT_DURATION_SECONDS = 7 * 24 * 3600;
 
+// Deterministic non-zero spec hash for tests (stands in for SHA-256(spec)).
+export const TEST_SPEC_HASH = new Array(32).fill(7);
+
 /**
  * Initializes a job escrow on-chain and returns the derived PDA addresses.
  * `durationSeconds` defaults to 7 days if not supplied.
@@ -39,9 +42,11 @@ export async function createEscrow(opts: {
   jobId: string;
   amount: BN;
   durationSeconds?: number;
+  specHash?: number[];
 }): Promise<EscrowAccounts> {
   const { program, client, freelancer, oracle, jobId, amount } = opts;
   const durationSeconds = opts.durationSeconds ?? DEFAULT_DURATION_SECONDS;
+  const specHash = opts.specHash ?? TEST_SPEC_HASH;
 
   const [escrowPda] = deriveEscrowPda(
     client.publicKey,
@@ -51,7 +56,7 @@ export async function createEscrow(opts: {
   const [vaultPda] = deriveVaultPda(client.publicKey, jobId, program.programId);
 
   await program.methods
-    .initializeJob(jobId, amount, new BN(durationSeconds))
+    .initializeJob(jobId, amount, new BN(durationSeconds), specHash)
     .accounts({
       client: client.publicKey,
       freelancer,

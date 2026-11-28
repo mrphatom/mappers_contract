@@ -9,17 +9,20 @@ import { formatLamports, truncatePubkey, formatDate } from "@/lib/format";
 type StatusFilter = "all" | "pending" | "completed" | "cancelled";
 
 const STATUS_TABS: { value: StatusFilter; label: string }[] = [
-  { value: "all",       label: "All" },
-  { value: "pending",   label: "Pending" },
+  { value: "all", label: "All" },
+  { value: "pending", label: "Pending" },
   { value: "completed", label: "Completed" },
   { value: "cancelled", label: "Cancelled" },
 ];
 
 const TAB_COLORS: Record<StatusFilter, string> = {
-  all:       "bg-white/10 text-white border-white/20",
-  pending:   "bg-amber-400/15 text-amber-300 border-amber-400/30 shadow-[0_0_12px_rgba(251,191,36,0.1)]",
-  completed: "bg-emerald-400/15 text-emerald-300 border-emerald-400/30 shadow-[0_0_12px_rgba(20,241,149,0.1)]",
-  cancelled: "bg-rose-400/15 text-rose-300 border-rose-400/30 shadow-[0_0_12px_rgba(244,63,94,0.1)]",
+  all: "bg-white/10 text-white border-white/20",
+  pending:
+    "bg-amber-400/15 text-amber-300 border-amber-400/30 shadow-[0_0_12px_rgba(251,191,36,0.1)]",
+  completed:
+    "bg-emerald-400/15 text-emerald-300 border-emerald-400/30 shadow-[0_0_12px_rgba(20,241,149,0.1)]",
+  cancelled:
+    "bg-rose-400/15 text-rose-300 border-rose-400/30 shadow-[0_0_12px_rgba(244,63,94,0.1)]",
 };
 
 export default function Jobs() {
@@ -27,7 +30,7 @@ export default function Jobs() {
   const [search, setSearch] = useState("");
 
   const { data: jobs, isLoading } = useListJobs(
-    statusFilter !== "all" ? { status: statusFilter } : undefined
+    statusFilter !== "all" ? { status: statusFilter } : undefined,
   );
 
   const filtered = (jobs ?? []).filter((job) => {
@@ -47,9 +50,13 @@ export default function Jobs() {
         <div className="absolute inset-0 bg-gradient-to-r from-purple-500/[0.02] via-transparent to-emerald-500/[0.02]" />
         <div className="relative flex items-center justify-between gap-4">
           <div>
-            <h1 className="text-2xl md:text-3xl font-bold tracking-tight text-white">All Jobs</h1>
+            <h1 className="text-2xl md:text-3xl font-bold tracking-tight text-white">
+              All Jobs
+            </h1>
             <p className="text-[10px] text-white/30 font-mono mt-1">
-              {isLoading ? "Loading…" : `${filtered.length} escrow${filtered.length !== 1 ? "s" : ""}`}
+              {isLoading
+                ? "Loading…"
+                : `${filtered.length} escrow${filtered.length !== 1 ? "s" : ""}`}
             </p>
           </div>
           <Link
@@ -108,7 +115,10 @@ export default function Jobs() {
                 {search ? "No jobs match your search." : "No jobs yet."}
               </p>
               {!search && (
-                <Link href="/jobs/new" className="text-xs text-emerald-400 font-mono hover:text-emerald-300 transition-colors inline-flex items-center gap-1">
+                <Link
+                  href="/jobs/new"
+                  className="text-xs text-emerald-400 font-mono hover:text-emerald-300 transition-colors inline-flex items-center gap-1"
+                >
                   Create your first escrow <ArrowUpRight className="w-3 h-3" />
                 </Link>
               )}
@@ -124,7 +134,15 @@ export default function Jobs() {
             <table className="w-full text-xs font-mono">
               <thead>
                 <tr className="border-b border-white/[0.05] bg-white/[0.02]">
-                  {["Job ID", "Client", "Freelancer", "Amount", "Status", "Created", ""].map((h) => (
+                  {[
+                    "Job ID",
+                    "Client",
+                    "Freelancer",
+                    "Amount",
+                    "Status",
+                    "Created",
+                    "",
+                  ].map((h) => (
                     <th
                       key={h}
                       className="text-left text-[9px] text-white/25 font-normal px-5 py-3.5 uppercase tracking-[0.12em] whitespace-nowrap"
@@ -140,15 +158,23 @@ export default function Jobs() {
                     <tr key={i} className="border-b border-white/[0.04]">
                       {Array.from({ length: 7 }).map((__, j) => (
                         <td key={j} className="px-5 py-4">
-                          <div className="h-2.5 bg-white/[0.05] rounded-full animate-pulse" style={{ width: `${40 + (j * 17) % 40}px` }} />
+                          <div
+                            className="h-2.5 bg-white/[0.05] rounded-full animate-pulse"
+                            style={{ width: `${40 + ((j * 17) % 40)}px` }}
+                          />
                         </td>
                       ))}
                     </tr>
                   ))
                 ) : filtered.length === 0 ? (
                   <tr>
-                    <td colSpan={7} className="px-5 py-16 text-center text-white/25">
-                      {search ? "No jobs match your search." : "No jobs yet — create your first escrow."}
+                    <td
+                      colSpan={7}
+                      className="px-5 py-16 text-center text-white/25"
+                    >
+                      {search
+                        ? "No jobs match your search."
+                        : "No jobs yet — create your first escrow."}
                     </td>
                   </tr>
                 ) : (
@@ -165,10 +191,16 @@ export default function Jobs() {
                           {job.jobId}
                         </Link>
                       </td>
-                      <td className="px-5 py-4 text-white/35" title={job.clientPubkey}>
+                      <td
+                        className="px-5 py-4 text-white/35"
+                        title={job.clientPubkey}
+                      >
                         {truncatePubkey(job.clientPubkey)}
                       </td>
-                      <td className="px-5 py-4 text-white/35" title={job.freelancerPubkey}>
+                      <td
+                        className="px-5 py-4 text-white/35"
+                        title={job.freelancerPubkey}
+                      >
                         {truncatePubkey(job.freelancerPubkey)}
                       </td>
                       <td className="px-5 py-4 text-emerald-400/70 font-semibold">

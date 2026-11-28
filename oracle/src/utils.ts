@@ -72,6 +72,8 @@ export function normalizeGigEscrow(raw: {
   vaultBump?: number;
   vault_bump?: number;
   deadline?: BN;
+  specHash?: number[] | Uint8Array;
+  spec_hash?: number[] | Uint8Array;
 }): import("./types").GigEscrow {
   const s = raw.status as Record<string, unknown>;
   const status = (
@@ -92,5 +94,20 @@ export function normalizeGigEscrow(raw: {
     escrowBump: raw.escrowBump ?? raw.escrow_bump ?? 0,
     vaultBump: raw.vaultBump ?? raw.vault_bump ?? 0,
     deadline: raw.deadline ?? new BN(0),
+    specHash: toSpecHashBytes(raw.spec_hash ?? raw.specHash),
   };
+}
+
+function toSpecHashBytes(value: number[] | Uint8Array | undefined): Uint8Array {
+  if (value === undefined) return new Uint8Array(32);
+  const bytes = value instanceof Uint8Array ? value : Uint8Array.from(value);
+  if (bytes.length !== 32) {
+    // A malformed spec_hash means the account layout doesn't match the
+    // IDL — surface it loudly rather than silently treating the escrow as
+    // spec-less (which would make it unresolvable).
+    throw new Error(
+      `GigEscrow spec_hash must be 32 bytes, got ${bytes.length}`,
+    );
+  }
+  return bytes;
 }

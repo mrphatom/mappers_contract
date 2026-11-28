@@ -15,6 +15,7 @@ import {
   DEFAULT_JOB_DURATION_SECONDS,
 } from "./constants.js";
 import { deriveEscrowPda, deriveVaultPda } from "./pda.js";
+import { computeSpecHash, EMPTY_SPEC_HASH } from "./spec.js";
 import { IDL } from "./idl.js";
 
 // ─── ACCOUNT MAPPING ──────────────────────────────────────────────────────────
@@ -37,6 +38,8 @@ interface RawGigEscrow {
   vault_bump?: number;
   vaultBump?: number;
   deadline: BN;
+  spec_hash?: number[] | Uint8Array;
+  specHash?: number[] | Uint8Array;
 }
 
 function toGigEscrowAccount(raw: RawGigEscrow): GigEscrowAccount {
@@ -54,7 +57,19 @@ function toGigEscrowAccount(raw: RawGigEscrow): GigEscrowAccount {
     escrowBump: raw.escrow_bump ?? raw.escrowBump ?? 0,
     vaultBump: raw.vault_bump ?? raw.vaultBump ?? 0,
     deadline: raw.deadline,
+    specHash: toBytes32(raw.spec_hash ?? raw.specHash),
   };
+}
+
+function toBytes32(value: number[] | Uint8Array | undefined): Uint8Array {
+  if (value === undefined) return new Uint8Array(32);
+  const bytes = value instanceof Uint8Array ? value : Uint8Array.from(value);
+  if (bytes.length !== 32) {
+    throw new Error(
+      `GigEscrow spec_hash must be 32 bytes, got ${bytes.length}`,
+    );
+  }
+  return bytes;
 }
 
 function toFetchedEscrow(raw: {
@@ -170,12 +185,29 @@ export class MappersClient {
       );
     }
 
+    let specHashBytes: Uint8Array;
+    if (params.specHash) {
+      if (params.specHash.length !== 32) {
+        throw new Error(
+          `specHash must be 32 bytes, got ${params.specHash.length}`,
+        );
+      }
+      specHashBytes = params.specHash;
+    } else if (params.spec) {
+      specHashBytes = computeSpecHash(
+        params.spec.description,
+        params.spec.acceptanceCriteria,
+      );
+    } else {
+      specHashBytes = EMPTY_SPEC_HASH;
+    }
+
     const [escrowPda] = this.deriveEscrowPda(signer, jobId);
     const [vaultPda] = this.deriveVaultPda(signer, jobId);
 
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const txSig = await (this.program.methods as any)
-      .initializeJob(jobId, bnAmount, bnDuration)
+      .initializeJob(jobId, bnAmount, bnDuration, Array.from(specHashBytes))
       .accounts({
         client: signer,
         freelancer,

@@ -1,4 +1,5 @@
 export const IDL = {
+  address: "C2SY2MDge8KLkbxs4AqDBRTvgmaJ1xrBnNpL1oWciWdH",
   metadata: {
     name: "project_mappers",
     version: "0.1.0",
@@ -112,13 +113,19 @@ export const IDL = {
           name: "duration_seconds",
           type: "i64",
         },
+        {
+          name: "spec_hash",
+          type: {
+            array: ["u8", 32],
+          },
+        },
       ],
     },
     {
       name: "refund_after_timeout",
       docs: [
         "Permissionless liveness escape hatch. Anyone may call this once the",
-        "job's deadline has passed \u2014 the caller only pays the transaction fee;",
+        "job's deadline has passed — the caller only pays the transaction fee;",
         "funds always flow to the stored `client`, never to the caller. This",
         "closes the fund-lock risk that exists if the oracle key is lost,",
         "offline, or the AI consensus loop escalates a job and no human ever",
@@ -370,6 +377,20 @@ export const IDL = {
           {
             name: "deadline",
             type: "i64",
+          },
+          {
+            name: "spec_hash",
+            docs: [
+              "SHA-256 commitment to the job spec (description + acceptance",
+              "criteria) the client agreed to. The oracle refuses to auto-settle",
+              "escrows whose submitted spec does not hash to this value, which",
+              "prevents spec substitution at verification time. All-zero means no",
+              "spec was committed — such escrows can only be settled manually by",
+              "the client or permissionlessly refunded after the deadline.",
+            ],
+            type: {
+              array: ["u8", 32],
+            },
           },
         ],
       },

@@ -22,20 +22,24 @@ function StatCard({
     gradient === "green"
       ? "hover:shadow-[0_8px_32px_rgba(20,241,149,0.12)] hover:border-emerald-500/25"
       : gradient === "purple"
-      ? "hover:shadow-[0_8px_32px_rgba(153,69,255,0.12)] hover:border-purple-500/25"
-      : "hover:shadow-[0_4px_24px_rgba(255,255,255,0.04)]";
+        ? "hover:shadow-[0_8px_32px_rgba(153,69,255,0.12)] hover:border-purple-500/25"
+        : "hover:shadow-[0_4px_24px_rgba(255,255,255,0.04)]";
 
   const topBorder =
     gradient === "green"
       ? "from-transparent via-emerald-500/40 to-transparent"
       : gradient === "purple"
-      ? "from-transparent via-purple-500/40 to-transparent"
-      : "from-transparent via-white/10 to-transparent";
+        ? "from-transparent via-purple-500/40 to-transparent"
+        : "from-transparent via-white/10 to-transparent";
 
   return (
-    <div className={`group relative glass rounded-2xl p-5 transition-all duration-300 cursor-default hover:-translate-y-0.5 ${glowColor} overflow-hidden`}>
+    <div
+      className={`group relative glass rounded-2xl p-5 transition-all duration-300 cursor-default hover:-translate-y-0.5 ${glowColor} overflow-hidden`}
+    >
       {/* Top accent line */}
-      <div className={`absolute inset-x-0 top-0 h-px bg-gradient-to-r ${topBorder}`} />
+      <div
+        className={`absolute inset-x-0 top-0 h-px bg-gradient-to-r ${topBorder}`}
+      />
 
       <span className="text-[9px] font-mono text-white/35 uppercase tracking-[0.15em] leading-none block mb-3">
         {label}
@@ -45,16 +49,18 @@ function StatCard({
           gradient === "green"
             ? "text-emerald-400"
             : gradient === "purple"
-            ? "text-purple-400"
-            : accent
-            ? "text-emerald-400"
-            : "text-white"
+              ? "text-purple-400"
+              : accent
+                ? "text-emerald-400"
+                : "text-white"
         }`}
       >
         {value}
       </span>
       {sub && (
-        <span className="text-[9px] text-white/30 font-mono mt-2 block">{sub}</span>
+        <span className="text-[9px] text-white/30 font-mono mt-2 block">
+          {sub}
+        </span>
       )}
     </div>
   );
@@ -77,7 +83,9 @@ function PageHeader() {
         <div>
           <div className="flex items-center gap-2 mb-1">
             <Zap className="w-3.5 h-3.5 text-emerald-400" />
-            <span className="text-[9px] font-mono text-emerald-400/70 uppercase tracking-widest">Live</span>
+            <span className="text-[9px] font-mono text-emerald-400/70 uppercase tracking-widest">
+              Live
+            </span>
           </div>
           <h1 className="text-2xl md:text-3xl font-bold tracking-tight text-white leading-tight">
             Protocol Overview
@@ -110,7 +118,9 @@ export default function Dashboard() {
       <div className="flex-1 p-5 md:p-8 space-y-8">
         {/* Stats grid */}
         <div>
-          <p className="text-[9px] font-mono text-white/25 uppercase tracking-widest mb-4">Protocol Stats</p>
+          <p className="text-[9px] font-mono text-white/25 uppercase tracking-widest mb-4">
+            Protocol Stats
+          </p>
           <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
             {statsLoading ? (
               Array.from({ length: 5 }).map((_, i) => <SkeletonCard key={i} />)
@@ -118,7 +128,11 @@ export default function Dashboard() {
               <>
                 <StatCard label="Total Jobs" value={stats?.total ?? 0} />
                 <StatCard label="Pending" value={stats?.pending ?? 0} accent />
-                <StatCard label="Completed" value={stats?.completed ?? 0} gradient="green" />
+                <StatCard
+                  label="Completed"
+                  value={stats?.completed ?? 0}
+                  gradient="green"
+                />
                 <StatCard label="Cancelled" value={stats?.cancelled ?? 0} />
                 <StatCard
                   label="Escrowed SOL"
@@ -135,13 +149,15 @@ export default function Dashboard() {
         <div className="glass rounded-2xl px-5 py-4 flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-4 overflow-hidden group hover:border-white/[0.12] transition-all duration-300">
           <div className="flex items-center gap-2 shrink-0">
             <div className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse shadow-[0_0_6px_rgba(20,241,149,0.8)]" />
-            <span className="text-[9px] font-mono text-white/30 uppercase tracking-widest">Program</span>
+            <span className="text-[9px] font-mono text-white/30 uppercase tracking-widest">
+              Program
+            </span>
           </div>
           <span className="text-[11px] font-mono text-emerald-400/80 break-all leading-relaxed flex-1">
-            52yt1gCbPeiKP4JYjUVKmMJSgBMMcUx8xRGqozMKX2Mu
+            C2SY2MDge8KLkbxs4AqDBRTvgmaJ1xrBnNpL1oWciWdH
           </span>
           <a
-            href="https://explorer.solana.com/address/52yt1gCbPeiKP4JYjUVKmMJSgBMMcUx8xRGqozMKX2Mu?cluster=devnet"
+            href="https://explorer.solana.com/address/C2SY2MDge8KLkbxs4AqDBRTvgmaJ1xrBnNpL1oWciWdH?cluster=devnet"
             target="_blank"
             rel="noopener noreferrer"
             className="hidden sm:flex items-center gap-1 text-[9px] font-mono text-white/20 hover:text-emerald-400/60 transition-colors shrink-0"
@@ -153,8 +169,13 @@ export default function Dashboard() {
         {/* Recent jobs */}
         <div>
           <div className="flex items-center justify-between mb-4">
-            <p className="text-[9px] font-mono text-white/25 uppercase tracking-widest">Recent Jobs</p>
-            <Link href="/jobs" className="flex items-center gap-1 text-[10px] font-mono text-emerald-400/60 hover:text-emerald-400 transition-colors">
+            <p className="text-[9px] font-mono text-white/25 uppercase tracking-widest">
+              Recent Jobs
+            </p>
+            <Link
+              href="/jobs"
+              className="flex items-center gap-1 text-[10px] font-mono text-emerald-400/60 hover:text-emerald-400 transition-colors"
+            >
               View all <ArrowUpRight className="w-3 h-3" />
             </Link>
           </div>
@@ -167,8 +188,13 @@ export default function Dashboard() {
               ))
             ) : recentJobs.length === 0 ? (
               <div className="glass rounded-2xl px-6 py-12 text-center">
-                <p className="text-sm text-white/30 font-mono mb-3">No jobs yet.</p>
-                <Link href="/jobs/new" className="text-xs text-emerald-400 font-mono hover:text-emerald-300 transition-colors inline-flex items-center gap-1">
+                <p className="text-sm text-white/30 font-mono mb-3">
+                  No jobs yet.
+                </p>
+                <Link
+                  href="/jobs/new"
+                  className="text-xs text-emerald-400 font-mono hover:text-emerald-300 transition-colors inline-flex items-center gap-1"
+                >
                   Create your first escrow <ArrowUpRight className="w-3 h-3" />
                 </Link>
               </div>
@@ -183,7 +209,14 @@ export default function Dashboard() {
               <table className="w-full text-xs font-mono">
                 <thead>
                   <tr className="border-b border-white/[0.05] bg-white/[0.02]">
-                    {["Job ID", "Client", "Freelancer", "Amount", "Status", "Created"].map((h) => (
+                    {[
+                      "Job ID",
+                      "Client",
+                      "Freelancer",
+                      "Amount",
+                      "Status",
+                      "Created",
+                    ].map((h) => (
                       <th
                         key={h}
                         className="text-left text-[9px] text-white/25 font-normal px-5 py-3 uppercase tracking-[0.12em] whitespace-nowrap"
@@ -206,7 +239,10 @@ export default function Dashboard() {
                     ))
                   ) : recentJobs.length === 0 ? (
                     <tr>
-                      <td colSpan={6} className="px-5 py-14 text-center text-white/25">
+                      <td
+                        colSpan={6}
+                        className="px-5 py-14 text-center text-white/25"
+                      >
                         No jobs yet — create your first escrow to get started.
                       </td>
                     </tr>
@@ -224,13 +260,21 @@ export default function Dashboard() {
                             {job.jobId}
                           </Link>
                         </td>
-                        <td className="px-5 py-4 text-white/35" title={job.clientPubkey}>
+                        <td
+                          className="px-5 py-4 text-white/35"
+                          title={job.clientPubkey}
+                        >
                           {truncatePubkey(job.clientPubkey)}
                         </td>
-                        <td className="px-5 py-4 text-white/35" title={job.freelancerPubkey}>
+                        <td
+                          className="px-5 py-4 text-white/35"
+                          title={job.freelancerPubkey}
+                        >
                           {truncatePubkey(job.freelancerPubkey)}
                         </td>
-                        <td className="px-5 py-4 text-emerald-400/70">◎ {formatLamports(job.amountLamports)}</td>
+                        <td className="px-5 py-4 text-emerald-400/70">
+                          ◎ {formatLamports(job.amountLamports)}
+                        </td>
                         <td className="px-5 py-4">
                           <StatusBadge status={job.status} />
                         </td>

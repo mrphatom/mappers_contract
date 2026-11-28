@@ -3,10 +3,10 @@ seeds = true
 skip-lint = false
 
 [programs.localnet]
-project_mappers = "52yt1gCbPeiKP4JYjUVKmMJSgBMMcUx8xRGqozMKX2Mu"
+project_mappers = "C2SY2MDge8KLkbxs4AqDBRTvgmaJ1xrBnNpL1oWciWdH"
 
 [programs.devnet]
-project_mappers = "52yt1gCbPeiKP4JYjUVKmMJSgBMMcUx8xRGqozMKX2Mu"
+project_mappers = "C2SY2MDge8KLkbxs4AqDBRTvgmaJ1xrBnNpL1oWciWdH"
 
 [registry]
 url = "https://api.apr.dev"

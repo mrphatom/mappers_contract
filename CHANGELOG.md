@@ -6,6 +6,17 @@ All notable changes to Mappers Protocol are documented here. The project follows
 
 Post-release fixes found by exercising the SDK and API server end-to-end against a local `solana-test-validator` and PostgreSQL.
 
+### Security
+
+Adversarial testing (spec substitution, third-party griefing, parse-failure DoS) exposed three oracle vulnerabilities; all three are fixed.
+
+- **On-chain spec commitment** — `GigEscrow` previously stored no job spec, so the oracle verified submissions against whatever spec the caller claimed. `initialize_job` now takes a `spec_hash: [u8; 32]` argument (SHA-256 of the canonical spec JSON) stored on the escrow account; all-zero means no commitment and the oracle refuses to settle that escrow (409). `MappersClient.initializeJob` accepts `spec: { description, acceptanceCriteria }` or a precomputed `specHash`, and the new `lib/sdk/src/spec.ts` exports `computeSpecHash`/`computeDeliverableHash`/`buildSubmissionMessage`/`signSubmission`/`verifySubmissionSignature`/`isEmptySpecHash` (implementation mirrored in `oracle/src/spec.ts` — hash encodings must stay byte-identical).
+- **Freelancer-only submissions** — `/submit` never checked the submitter. It now requires `freelancerSignature`: a base58 ed25519 signature over `mappers:submit:v1\n{jobId}\n{deliverableType}\n{deliverableHashHex}`, verified against `escrow.freelancer` (403 on mismatch/missing). This binds the job, deliverable type, and deliverable content — signatures cannot be replayed for other submissions.
+- **Canonical spec at the API layer** — `POST /api/jobs/:jobId/submit` now loads `description`/`acceptanceCriteria` from the Postgres job record (404 unknown job, 400 missing spec) instead of trusting request-body fields, which are now ignored. OpenAPI `DeliverableInput` requires `deliverable`, `deliverableType`, `freelancerSignature`; api-client-react/api-zod regenerated.
+- **Per-jobId submit rate limit** — 20 submissions/hour keyed on jobId (global IP limiter as fallback), bounding parse-failure retries and spam.
+- Dashboard: `create-job` collects description + acceptance criteria and commits the spec hash on-chain (both required for the on-chain flow); `job-detail` wallet-signs the submission message (freelancer key only) instead of sending caller-supplied spec fields.
+- **Program ID changed**: the new `spec_hash` field changes the program binary — redeployed program ID is `C2SY2MDge8KLkbxs4AqDBRTvgmaJ1xrBnNpL1oWciWdH` (was `52yt1gCbPeiKP4JYjUVKmMJSgBMMcUx8xRGqozMKX2Mu`). All SDK constants, oracle `.env`, IDLs, docs, and `scripts/e2e-devnet.ts` updated. Escrows created under the old program are unaffected but have no spec commitment.
+
 ### Fixed
 
 - SDK: `lib/sdk/src/idl.ts` and `oracle/idl.json` were stale — missing `duration_seconds`, `refund_after_timeout`, and `deadline`, and using camelCase field names the program never emits. Both are regenerated from `anchor build` output. Anchor 0.32's `BorshCoder` requires the full IDL (types, accounts, errors) to construct, which the hand-written IDL lacked.
@@ -25,6 +36,7 @@ Post-release fixes found by exercising the SDK and API server end-to-end against
 - API server against real PostgreSQL: schema push, authenticated CRUD, duplicate → 409, PATCH status, pubkey validation, stats, oracle health proxy, and `/jobs/:jobId/submit` proxying to the oracle with correct upstream error forwarding.
 - Oracle resilience on `solana-test-validator` with **no Helius configured**: RPC poller detected all 7 pending escrows within one interval, `/jobs/:jobId` served correct normalized data, and a process restart restored all 7 escrows from the persisted store (`[store] Restored 7 escrow(s)`).
 - **Full live pipeline with a real Gemini key** (`gemini-2.5-flash`; `gemini-3.8-flash` was returning 503/high-demand during testing): escrow init via SDK → api-server `POST /api/jobs` → oracle poller detection → `POST /api/jobs/:jobId/submit` proxy → Gemini verdict APPROVED 1.00 → on-chain `release_payment` (freelancer paid, escrow closed) → api-server DB auto-updated to `completed` with txSig. Verified twice end-to-end.
+- **Submission-auth hardening re-verified live** on `solana-test-validator` with the real oracle + api-server (`lib/sdk/_verify.ts`, 8/8): legit signed submit → RELEASE on-chain; spec substitution → 400; unsigned/third-party submit → 403; signed-but-failing deliverable → REFUND on-chain; signature replay with modified deliverable → 403. `anchor test` 10/10 including the new `spec_hash` argument; oracle vitest suite updated with real ed25519 fixtures covering all three rejection paths.
 
 ## [0.1.1] - 2026-11-28
 

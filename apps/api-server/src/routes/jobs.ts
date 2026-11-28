@@ -131,6 +131,7 @@ router.post("/jobs", requireWriteKey, async (req, res): Promise<void> => {
     amountLamports,
     description,
     acceptanceCriteria,
+    txSig,
   } = parsed.data;
 
   // Pubkeys are stored verbatim and later surfaced to clients — reject
@@ -162,6 +163,7 @@ router.post("/jobs", requireWriteKey, async (req, res): Promise<void> => {
         acceptanceCriteria: acceptanceCriteria
           ? JSON.stringify(acceptanceCriteria)
           : null,
+        txSig: txSig ?? null,
       })
       .returning();
 
@@ -277,6 +279,44 @@ router.post(
 
     const { jobId } = params.data;
 
+    // The verification spec comes from the server-side job record — never
+    // from the request body — so a caller cannot substitute an easier spec
+    // at submission time. The oracle additionally checks the spec against
+    // the hash committed on-chain at initialize_job.
+    const [job] = await db
+      .select()
+      .from(jobsTable)
+      .where(eq(jobsTable.jobId, jobId))
+      .limit(1);
+
+    if (!job) {
+      res.status(404).json({ error: "Job not found" });
+      return;
+    }
+
+    if (!job.description || !job.acceptanceCriteria) {
+      res.status(400).json({
+        error:
+          "Job has no registered spec (description/acceptanceCriteria). It cannot be verified — settle manually or refund after the on-chain deadline.",
+      });
+      return;
+    }
+
+    let acceptanceCriteria: string[];
+    try {
+      const parsedCriteria: unknown = JSON.parse(job.acceptanceCriteria);
+      if (
+        !Array.isArray(parsedCriteria) ||
+        !parsedCriteria.every((c) => typeof c === "string")
+      ) {
+        throw new Error("not a string array");
+      }
+      acceptanceCriteria = parsedCriteria;
+    } catch {
+      res.status(500).json({ error: "Stored acceptanceCriteria is corrupt" });
+      return;
+    }
+
     let oracleResult: unknown;
     let oracleStatus = 200;
     try {
@@ -286,7 +326,14 @@ router.post(
           "Content-Type": "application/json",
           ...(ORACLE_API_KEY ? { "X-API-Key": ORACLE_API_KEY } : {}),
         },
-        body: JSON.stringify({ jobId, ...parsed.data }),
+        body: JSON.stringify({
+          jobId,
+          description: job.description,
+          acceptanceCriteria,
+          deliverable: parsed.data.deliverable,
+          deliverableType: parsed.data.deliverableType,
+          freelancerSignature: parsed.data.freelancerSignature,
+        }),
       });
       oracleStatus = oracleRes.status;
       oracleResult = await oracleRes.json();

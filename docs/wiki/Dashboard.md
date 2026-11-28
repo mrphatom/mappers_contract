@@ -6,15 +6,15 @@ The Mappers Dashboard (`apps/dashboard/`) is a single-page application that prov
 
 ## Tech Stack
 
-| Layer | Technology |
-|---|---|
-| Build tool | Vite |
-| UI framework | React 19 |
-| Data fetching | TanStack Query (React Query) |
-| Component library | shadcn/ui |
-| Styling | Tailwind CSS |
-| Type safety | TypeScript + generated Zod schemas |
-| API client | `@workspace/api-client-react` (auto-generated hooks) |
+| Layer             | Technology                                           |
+| ----------------- | ---------------------------------------------------- |
+| Build tool        | Vite                                                 |
+| UI framework      | React 19                                             |
+| Data fetching     | TanStack Query (React Query)                         |
+| Component library | shadcn/ui                                            |
+| Styling           | Tailwind CSS                                         |
+| Type safety       | TypeScript + generated Zod schemas                   |
+| API client        | `@workspace/api-client-react` (auto-generated hooks) |
 
 ---
 
@@ -23,6 +23,7 @@ The Mappers Dashboard (`apps/dashboard/`) is a single-page application that prov
 ### Job Overview
 
 The main view displays all escrow jobs with:
+
 - Job ID and wallet addresses (truncated with copy-to-clipboard)
 - Status badges (pending, completed, cancelled) with color coding
 - Escrowed amount formatted in SOL
@@ -33,6 +34,7 @@ Jobs can be filtered by status and client address.
 ### Job Details
 
 Clicking a job shows full metadata:
+
 - Complete wallet addresses (client, freelancer, oracle)
 - Exact lamport amount and SOL equivalent
 - Transaction signature (linked to Solana Explorer when available)
@@ -42,6 +44,7 @@ Clicking a job shows full metadata:
 ### Statistics Dashboard
 
 Aggregate view showing:
+
 - Total jobs registered
 - Breakdown by status (pending / completed / cancelled)
 - Total SOL currently in escrow
@@ -74,10 +77,10 @@ pnpm run serve    # Preview the production build
 
 ### Configuration
 
-| Variable | Default | Description |
-|---|---|---|
-| `PORT` | `5173` | Dev server port |
-| `BASE_PATH` | `/` | Base path for deployment behind a reverse proxy |
+| Variable    | Default | Description                                     |
+| ----------- | ------- | ----------------------------------------------- |
+| `PORT`      | `5173`  | Dev server port                                 |
+| `BASE_PATH` | `/`     | Base path for deployment behind a reverse proxy |
 
 ---
 
@@ -114,6 +117,7 @@ useGetOracleHealth()
 ```
 
 Each hook provides:
+
 - Automatic caching and background refetching
 - Loading and error states
 - Type-safe request/response types
@@ -122,6 +126,7 @@ Each hook provides:
 ### Custom Fetch
 
 The `customFetch` function (in `lib/api-client-react/src/custom-fetch.ts`) handles:
+
 - Base URL resolution (for cross-origin deployments)
 - Bearer token injection (for mobile/Expo apps)
 - Response parsing (JSON, text, blob)
@@ -148,15 +153,15 @@ src/
 // lib/format.ts
 
 // Format lamports to SOL with locale-aware separators
-formatLamports("5000000000")  // "5.00"
-formatLamports("123456789012345678")  // "123,456,789.0123"
+formatLamports("5000000000"); // "5.00"
+formatLamports("123456789012345678"); // "123,456,789.0123"
 
 // Truncate a public key for display
-truncatePubkey("7xKXtg2CW87d97TXJSDpbD5jBkheTqA83TZRuJosgAsU")
+truncatePubkey("7xKXtg2CW87d97TXJSDpbD5jBkheTqA83TZRuJosgAsU");
 // "7xKX...AsU"
 
 // Format ISO date to locale string
-formatDate("2026-01-15T10:30:00.000Z")
+formatDate("2026-01-15T10:30:00.000Z");
 // "1/15/2026, 10:30:00 AM"
 ```
 
@@ -174,11 +179,13 @@ formatDate("2026-01-15T10:30:00.000Z")
    ```
 
 **Adding a new UI component:**
+
 - shadcn/ui components live in `src/components/ui/`
 - Business logic components go in `src/components/`
 - Follow existing patterns for consistency
 
 **Connecting to a different API server:**
+
 ```typescript
 import { setBaseUrl } from "@workspace/api-client-react";
 setBaseUrl("https://api.mappers.example.com");

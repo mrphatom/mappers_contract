@@ -130,7 +130,10 @@ paths:
       operationId: submitDeliverable
       tags: [jobs]
       summary: Submit a deliverable for AI verification
-      description: Proxies the deliverable to the oracle for Gemini + Claude consensus
+      description: >-
+        Proxies the deliverable to the oracle for AI consensus verification.
+        The job spec is taken from the registered job record; the request must
+        include a freelancerSignature authorizing this exact deliverable.
       parameters:
         - in: path
           name: jobId
@@ -264,6 +267,9 @@ components:
           type: array
           items:
             type: string
+        txSig:
+          type: string
+          description: Initialization transaction signature, if the escrow was created on-chain.
       required:
         - jobId
         - clientPubkey
@@ -284,23 +290,34 @@ components:
 
     DeliverableInput:
       type: object
+      description: >-
+        The job spec is taken from the server-side job record (registered at
+        creation), not from this body — clients cannot substitute a different
+        spec at submission time. description/acceptanceCriteria are accepted
+        for backwards compatibility but ignored.
       properties:
         description:
           type: string
+          deprecated: true
         acceptanceCriteria:
           type: array
           items:
             type: string
+          deprecated: true
         deliverable:
           type: string
         deliverableType:
           type: string
           enum: [url, ipfs, text, json]
+        freelancerSignature:
+          type: string
+          description: >-
+            Base58 ed25519 signature by the escrow's freelancer key over the
+            canonical submission message (see SDK buildSubmissionMessage).
       required:
-        - description
-        - acceptanceCriteria
         - deliverable
         - deliverableType
+        - freelancerSignature
 
     SubmitResult:
       type: object

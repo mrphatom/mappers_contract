@@ -31,6 +31,12 @@ export interface GigEscrowAccount {
   vaultBump: number;
   /** Unix timestamp after which anyone may call `refund_after_timeout`. */
   deadline: BN;
+  /**
+   * SHA-256 commitment to the job spec committed at initialization.
+   * All-zero means no spec was committed — the oracle will refuse to
+   * auto-settle such escrows.
+   */
+  specHash: Uint8Array;
 }
 
 export interface FetchedEscrow {
@@ -40,6 +46,13 @@ export interface FetchedEscrow {
 
 // ─── INSTRUCTION PARAMS ───────────────────────────────────────────────────────
 
+export interface JobSpec {
+  /** Job brief the deliverable is verified against. */
+  description: string;
+  /** Conditions the deliverable must satisfy. */
+  acceptanceCriteria: string[];
+}
+
 export interface InitializeJobParams {
   jobId: string;
   amount: BN | number | bigint;
@@ -47,6 +60,15 @@ export interface InitializeJobParams {
   oracle: PublicKey;
   /** Settlement window in seconds. Program enforces 3,600–15,552,000. Defaults to 7 days. */
   durationSeconds?: BN | number | bigint;
+  /**
+   * The job spec to commit on-chain (SHA-256 hash stored in the escrow).
+   * The oracle only auto-settles submissions whose spec hashes to this
+   * commitment, so omitting it leaves the escrow unresolvable by the
+   * oracle — pass `specHash` directly to commit a precomputed hash.
+   */
+  spec?: JobSpec;
+  /** Precomputed 32-byte spec hash (alternative to `spec`). */
+  specHash?: Uint8Array;
 }
 
 export interface ReleasePaymentParams {
@@ -74,6 +96,12 @@ export interface SubmitRequest {
   acceptanceCriteria: string[];
   deliverable: string;
   deliverableType: DeliverableType;
+  /**
+   * Base58 ed25519 signature by the escrow's freelancer key over
+   * `buildSubmissionMessage(...)` — proves the designated freelancer
+   * authored this submission and prevents griefing by third parties.
+   */
+  freelancerSignature: string;
 }
 
 export type ConsensusOutcome = "RELEASE" | "REFUND" | "ESCALATE";

@@ -14,7 +14,7 @@ vi.mock("../config", () => ({
     },
     solana: {
       rpcUrl: "http://localhost:8899",
-      programId: "52yt1gCbPeiKP4JYjUVKmMJSgBMMcUx8xRGqozMKX2Mu",
+      programId: "C2SY2MDge8KLkbxs4AqDBRTvgmaJ1xrBnNpL1oWciWdH",
       oraclePrivateKey: "fake",
     },
     helius: { grpcEndpoint: "fake", apiKey: "fake" },
@@ -464,7 +464,7 @@ describe("runConsensus (integration via mocked AI)", () => {
         },
         solana: {
           rpcUrl: "http://localhost:8899",
-          programId: "52yt1gCbPeiKP4JYjUVKmMJSgBMMcUx8xRGqozMKX2Mu",
+          programId: "C2SY2MDge8KLkbxs4AqDBRTvgmaJ1xrBnNpL1oWciWdH",
           oraclePrivateKey: "fake",
         },
         helius: { grpcEndpoint: "fake", apiKey: "fake" },
@@ -531,7 +531,7 @@ describe("runConsensus (integration via mocked AI)", () => {
         },
         solana: {
           rpcUrl: "http://localhost:8899",
-          programId: "52yt1gCbPeiKP4JYjUVKmMJSgBMMcUx8xRGqozMKX2Mu",
+          programId: "C2SY2MDge8KLkbxs4AqDBRTvgmaJ1xrBnNpL1oWciWdH",
           oraclePrivateKey: "fake",
         },
         helius: { grpcEndpoint: "fake", apiKey: "fake" },
@@ -592,7 +592,7 @@ describe("runConsensus (integration via mocked AI)", () => {
         },
         solana: {
           rpcUrl: "http://localhost:8899",
-          programId: "52yt1gCbPeiKP4JYjUVKmMJSgBMMcUx8xRGqozMKX2Mu",
+          programId: "C2SY2MDge8KLkbxs4AqDBRTvgmaJ1xrBnNpL1oWciWdH",
           oraclePrivateKey: "fake",
         },
         helius: { grpcEndpoint: "fake", apiKey: "fake" },

@@ -1,7 +1,7 @@
 use anchor_lang::prelude::*;
 use anchor_lang::system_program::{transfer, Transfer};
 
-declare_id!("52yt1gCbPeiKP4JYjUVKmMJSgBMMcUx8xRGqozMKX2Mu");
+declare_id!("C2SY2MDge8KLkbxs4AqDBRTvgmaJ1xrBnNpL1oWciWdH");
 
 /// Minimum settlement window a client may set at job creation.
 /// Prevents griefing via a near-instant timeout that undermines the
@@ -22,6 +22,7 @@ pub mod project_mappers {
         job_id: String,
         amount: u64,
         duration_seconds: i64,
+        spec_hash: [u8; 32],
     ) -> Result<()> {
         require!(job_id.len() <= 32, EscrowError::JobIdTooLong);
         require!(amount > 0, EscrowError::InvalidAmount);
@@ -50,6 +51,7 @@ pub mod project_mappers {
         escrow.escrow_bump = ctx.bumps.escrow_account;
         escrow.vault_bump  = ctx.bumps.vault_account;
         escrow.deadline    = deadline;
+        escrow.spec_hash   = spec_hash;
 
         transfer(
             CpiContext::new(
@@ -305,6 +307,13 @@ pub struct GigEscrow {
     pub escrow_bump: u8,
     pub vault_bump:  u8,
     pub deadline:    i64,
+    /// SHA-256 commitment to the job spec (description + acceptance
+    /// criteria) the client agreed to. The oracle refuses to auto-settle
+    /// escrows whose submitted spec does not hash to this value, which
+    /// prevents spec substitution at verification time. All-zero means no
+    /// spec was committed — such escrows can only be settled manually by
+    /// the client or permissionlessly refunded after the deadline.
+    pub spec_hash:   [u8; 32],
 }
 
 #[derive(AnchorSerialize, AnchorDeserialize, Copy, Clone, PartialEq, Eq)]
@@ -316,8 +325,9 @@ pub enum JobStatus {
 
 impl GigEscrow {
     // 8 (discriminator) + 32*3 (pubkeys) + 8 (amount) + 4+32 (job_id) +
-    // 1 (status) + 1 (escrow_bump) + 1 (vault_bump) + 8 (deadline) = 159
-    pub const MAXIMUM_SPACE: usize = 8 + 32 + 32 + 32 + 8 + 4 + 32 + 1 + 1 + 1 + 8;
+    // 1 (status) + 1 (escrow_bump) + 1 (vault_bump) + 8 (deadline) +
+    // 32 (spec_hash) = 191
+    pub const MAXIMUM_SPACE: usize = 8 + 32 + 32 + 32 + 8 + 4 + 32 + 1 + 1 + 1 + 8 + 32;
 }
 
 #[error_code]

@@ -22,7 +22,7 @@ describe("config module", () => {
 
   function setRequiredEnv(): void {
     process.env.SOLANA_RPC_URL = "http://localhost:8899";
-    process.env.PROGRAM_ID = "52yt1gCbPeiKP4JYjUVKmMJSgBMMcUx8xRGqozMKX2Mu";
+    process.env.PROGRAM_ID = "C2SY2MDge8KLkbxs4AqDBRTvgmaJ1xrBnNpL1oWciWdH";
     process.env.ORACLE_PRIVATE_KEY = "fake-key";
     process.env.HELIUS_GRPC_ENDPOINT = "http://fake-grpc";
     process.env.HELIUS_API_KEY = "fake-helius";
@@ -238,7 +238,7 @@ describe("config module", () => {
       const { config } = await import("../config");
       expect(config.solana.rpcUrl).toBe("http://localhost:8899");
       expect(config.solana.programId).toBe(
-        "52yt1gCbPeiKP4JYjUVKmMJSgBMMcUx8xRGqozMKX2Mu",
+        "C2SY2MDge8KLkbxs4AqDBRTvgmaJ1xrBnNpL1oWciWdH",
       );
       expect(config.solana.oraclePrivateKey).toBe("fake-key");
       expect(config.helius.grpcEndpoint).toBe("http://fake-grpc");

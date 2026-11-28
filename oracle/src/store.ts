@@ -39,6 +39,7 @@ interface SerializedEscrow {
   escrowBump: number;
   vaultBump: number;
   deadline: string;
+  specHash: string; // hex
 }
 
 interface SerializedJob {
@@ -81,6 +82,7 @@ function serializeJob(job: StoredJob): SerializedJob {
       escrowBump: escrow.escrowBump,
       vaultBump: escrow.vaultBump,
       deadline: escrow.deadline.toString(),
+      specHash: Buffer.from(escrow.specHash).toString("hex"),
     },
   };
 }
@@ -100,6 +102,10 @@ function deserializeJob(raw: SerializedJob): StoredJob | null {
         escrowBump: raw.escrow.escrowBump,
         vaultBump: raw.escrow.vaultBump,
         deadline: new BN(raw.escrow.deadline),
+        specHash:
+          typeof raw.escrow.specHash === "string"
+            ? Buffer.from(raw.escrow.specHash, "hex")
+            : new Uint8Array(32),
       },
     };
   } catch {

@@ -16,6 +16,12 @@ export interface GigEscrow {
   escrowBump: number;
   vaultBump: number;
   deadline: BN;
+  /**
+   * SHA-256 commitment to the job spec, stored on-chain at initialize_job.
+   * All-zero means no spec was committed — the oracle refuses to
+   * auto-settle such escrows.
+   */
+  specHash: Uint8Array;
 }
 
 // ─── ORACLE JOB STORE ────────────────────────────────────────────────────────
@@ -68,6 +74,12 @@ export interface SubmitRequest {
   acceptanceCriteria: string[];
   deliverable: string;
   deliverableType: SubmissionArtifact["deliverableType"];
+  /**
+   * Base58 ed25519 signature by the escrow's freelancer key over the
+   * canonical submission message — required; proves the designated
+   * freelancer authored this submission.
+   */
+  freelancerSignature: string;
 }
 
 export interface SubmitResponse {
