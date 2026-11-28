@@ -17,8 +17,12 @@ export function StatusBadge({ status }: { status: string }) {
       className={`inline-flex items-center gap-1.5 px-2.5 py-1 text-[10px] font-mono font-semibold tracking-wider border rounded-full uppercase backdrop-blur-sm ${styles[status] ?? "text-muted-foreground border-white/10 bg-white/5"}`}
     >
       <span
-        className={`w-1.5 h-1.5 rounded-full ${dots[status] ?? "bg-muted-foreground"} animate-pulse`}
-      />
+        className={`relative w-1.5 h-1.5 rounded-full ${dots[status] ?? "bg-muted-foreground"} ${status === "pending" ? "animate-pulse" : ""}`}
+      >
+        {status === "pending" && (
+          <span className="absolute inset-0 rounded-full bg-amber-400 animate-ping opacity-60" />
+        )}
+      </span>
       {status}
     </span>
   );

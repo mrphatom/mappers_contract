@@ -8,7 +8,11 @@ export function useMappersClient(): MappersClient | null {
   const wallet = useWallet();
 
   return useMemo(() => {
-    if (!wallet.publicKey || !wallet.signTransaction || !wallet.signAllTransactions) {
+    if (
+      !wallet.publicKey ||
+      !wallet.signTransaction ||
+      !wallet.signAllTransactions
+    ) {
       return null;
     }
 
@@ -24,5 +28,10 @@ export function useMappersClient(): MappersClient | null {
     });
 
     return new MappersClient(provider);
-  }, [connection, wallet.publicKey, wallet.signTransaction, wallet.signAllTransactions]);
+  }, [
+    connection,
+    wallet.publicKey,
+    wallet.signTransaction,
+    wallet.signAllTransactions,
+  ]);
 }

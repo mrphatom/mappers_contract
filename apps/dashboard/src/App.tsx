@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { motion } from "framer-motion";
 import {
   Switch,
   Route,
@@ -20,6 +21,8 @@ import {
 } from "lucide-react";
 import { SolanaWalletProvider } from "@/components/wallet-provider";
 import { WalletButton } from "@/components/wallet-button";
+import WebGLBackground from "@/components/webgl-background";
+import { PageTransition } from "@/components/motion";
 import NotFound from "@/pages/not-found";
 
 import Dashboard from "./pages/dashboard";
@@ -89,18 +92,25 @@ function DesktopSidebar({ location }: { location: string }) {
               <Link
                 key={href}
                 href={href}
-                className={`group flex items-center gap-3 px-3 py-2.5 text-sm font-mono rounded-xl transition-all duration-200 ${
+                className={`group relative flex items-center gap-3 px-3 py-2.5 text-sm font-mono rounded-xl transition-colors duration-200 ${
                   active
-                    ? "bg-gradient-to-r from-emerald-500/15 to-emerald-500/5 text-emerald-400 border border-emerald-500/20 shadow-[0_0_20px_rgba(20,241,149,0.05)]"
-                    : "text-white/40 hover:text-white/80 hover:bg-white/[0.04] border border-transparent"
+                    ? "text-emerald-400"
+                    : "text-white/40 hover:text-white/80"
                 }`}
               >
-                <Icon
-                  className={`w-4 h-4 shrink-0 transition-all ${active ? "text-emerald-400" : "group-hover:text-white/70"}`}
-                />
-                {label}
                 {active && (
-                  <div className="ml-auto w-1.5 h-1.5 rounded-full bg-emerald-400 shadow-[0_0_6px_rgba(20,241,149,0.8)]" />
+                  <motion.span
+                    layoutId="sidebar-nav-pill"
+                    className="absolute inset-0 rounded-xl bg-gradient-to-r from-emerald-500/15 to-emerald-500/5 border border-emerald-500/20 shadow-[0_0_20px_rgba(20,241,149,0.05)]"
+                    transition={{ type: "spring", stiffness: 400, damping: 32 }}
+                  />
+                )}
+                <Icon
+                  className={`relative w-4 h-4 shrink-0 transition-all ${active ? "text-emerald-400" : "group-hover:text-white/70"}`}
+                />
+                <span className="relative">{label}</span>
+                {active && (
+                  <div className="relative ml-auto w-1.5 h-1.5 rounded-full bg-emerald-400 shadow-[0_0_6px_rgba(20,241,149,0.8)]" />
                 )}
               </Link>
             );
@@ -215,10 +225,17 @@ function MobileBottomNav({ location }: { location: string }) {
           <Link
             key={href}
             href={href}
-            className={`flex-1 flex flex-col items-center justify-center gap-1 py-2.5 min-h-[56px] transition-all duration-200 ${
+            className={`relative flex-1 flex flex-col items-center justify-center gap-1 py-2.5 min-h-[56px] transition-colors duration-200 ${
               active ? "text-emerald-400" : "text-white/30 hover:text-white/60"
             }`}
           >
+            {active && (
+              <motion.span
+                layoutId="bottomnav-indicator"
+                className="absolute top-0 left-1/2 -translate-x-1/2 w-8 h-0.5 rounded-full bg-gradient-to-r from-emerald-400 to-emerald-300 shadow-[0_0_8px_rgba(20,241,149,0.8)]"
+                transition={{ type: "spring", stiffness: 500, damping: 35 }}
+              />
+            )}
             <Icon
               className={`w-5 h-5 transition-all ${active ? "drop-shadow-[0_0_6px_rgba(20,241,149,0.6)]" : ""}`}
               strokeWidth={active ? 2.5 : 2}
@@ -260,16 +277,19 @@ function Shell({ children }: { children: React.ReactNode }) {
 }
 
 function Router() {
+  const [location] = useLocation();
   return (
     <Shell>
-      <Switch>
-        <Route path="/" component={Dashboard} />
-        <Route path="/jobs" component={Jobs} />
-        <Route path="/jobs/new" component={CreateJob} />
-        <Route path="/jobs/:jobId" component={JobDetail} />
-        <Route path="/oracle" component={Oracle} />
-        <Route component={NotFound} />
-      </Switch>
+      <PageTransition routeKey={location}>
+        <Switch>
+          <Route path="/" component={Dashboard} />
+          <Route path="/jobs" component={Jobs} />
+          <Route path="/jobs/new" component={CreateJob} />
+          <Route path="/jobs/:jobId" component={JobDetail} />
+          <Route path="/oracle" component={Oracle} />
+          <Route component={NotFound} />
+        </Switch>
+      </PageTransition>
     </Shell>
   );
 }
@@ -280,7 +300,11 @@ export default function App() {
       <QueryClientProvider client={queryClient}>
         <TooltipProvider>
           <WouterRouter base={import.meta.env.BASE_URL.replace(/\/$/, "")}>
-            <Router />
+            <WebGLBackground />
+            <div className="noise-overlay" aria-hidden="true" />
+            <div className="relative z-10 flex min-h-dvh w-full">
+              <Router />
+            </div>
           </WouterRouter>
           <Toaster />
         </TooltipProvider>

@@ -1,10 +1,12 @@
 import { useState } from "react";
 import { Link } from "wouter";
+import { motion } from "framer-motion";
 import { Search, ArrowUpRight, SlidersHorizontal } from "lucide-react";
 import { useListJobs } from "@workspace/api-client-react";
 import { StatusBadge } from "@/components/status-badge";
 import { JobCard } from "@/components/job-card";
 import { formatLamports, truncatePubkey, formatDate } from "@/lib/format";
+import { Reveal } from "@/components/motion";
 
 type StatusFilter = "all" | "pending" | "completed" | "cancelled";
 
@@ -15,14 +17,21 @@ const STATUS_TABS: { value: StatusFilter; label: string }[] = [
   { value: "cancelled", label: "Cancelled" },
 ];
 
-const TAB_COLORS: Record<StatusFilter, string> = {
-  all: "bg-white/10 text-white border-white/20",
+const TAB_PILL: Record<StatusFilter, string> = {
+  all: "bg-white/10 border-white/20 shadow-[0_0_12px_rgba(255,255,255,0.06)]",
   pending:
-    "bg-amber-400/15 text-amber-300 border-amber-400/30 shadow-[0_0_12px_rgba(251,191,36,0.1)]",
+    "bg-amber-400/15 border-amber-400/30 shadow-[0_0_12px_rgba(251,191,36,0.15)]",
   completed:
-    "bg-emerald-400/15 text-emerald-300 border-emerald-400/30 shadow-[0_0_12px_rgba(20,241,149,0.1)]",
+    "bg-emerald-400/15 border-emerald-400/30 shadow-[0_0_12px_rgba(20,241,149,0.15)]",
   cancelled:
-    "bg-rose-400/15 text-rose-300 border-rose-400/30 shadow-[0_0_12px_rgba(244,63,94,0.1)]",
+    "bg-rose-400/15 border-rose-400/30 shadow-[0_0_12px_rgba(244,63,94,0.15)]",
+};
+
+const TAB_TEXT: Record<StatusFilter, string> = {
+  all: "text-white",
+  pending: "text-amber-300",
+  completed: "text-emerald-300",
+  cancelled: "text-rose-300",
 };
 
 export default function Jobs() {
@@ -77,13 +86,20 @@ export default function Jobs() {
             <button
               key={value}
               onClick={() => setStatusFilter(value)}
-              className={`px-3.5 py-1.5 text-[10px] font-mono font-medium tracking-wide rounded-full border transition-all duration-200 ${
+              className={`relative px-3.5 py-1.5 text-[10px] font-mono font-medium tracking-wide rounded-full border transition-colors duration-200 ${
                 statusFilter === value
-                  ? TAB_COLORS[value]
+                  ? TAB_TEXT[value]
                   : "bg-white/[0.03] text-white/30 border-white/[0.07] hover:bg-white/[0.06] hover:text-white/60"
               }`}
             >
-              {label}
+              {statusFilter === value && (
+                <motion.span
+                  layoutId="jobs-filter-pill"
+                  className={`absolute inset-0 rounded-full border ${TAB_PILL[value]}`}
+                  transition={{ type: "spring", stiffness: 500, damping: 35 }}
+                />
+              )}
+              <span className="relative z-10">{label}</span>
             </button>
           ))}
         </div>
