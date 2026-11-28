@@ -59,6 +59,9 @@ Create a PostgreSQL database and configure the connection string before starting
 createdb mappers_dev
 export DATABASE_URL="postgresql://localhost:5432/mappers_dev"
 export ORACLE_URL="http://localhost:3001"
+# Optional — protects job write endpoints when set:
+# export API_KEY="change-me"
+# export ORACLE_API_KEY="change-me"
 ```
 
 Push the current Drizzle schema from the root workspace:
@@ -70,7 +73,7 @@ cd ../../apps/api-server
 pnpm run dev
 ```
 
-The API listens on port 3000 by default. `ORACLE_URL` must be an explicitly configured HTTP(S) URL accepted by the API’s job-processing path.
+The API listens on port 3000 by default. `ORACLE_URL` must be an explicitly configured HTTP(S) URL accepted by the API’s job-processing path. When `API_KEY` is set, write endpoints (`POST`/`PATCH /api/jobs`, `POST /api/jobs/:id/submit`) require it as `X-API-Key` or `Authorization: Bearer`; reads stay public. `ORACLE_API_KEY`, when set, is forwarded to the Oracle on submissions.
 
 ## Running the Dashboard
 
@@ -93,14 +96,15 @@ pnpm run dev
 
 The Oracle service requires the following environment values:
 
-| Variable               | Description                                              |
-| ---------------------- | -------------------------------------------------------- |
-| `SOLANA_RPC_URL`       | Solana RPC endpoint                                      |
-| `PROGRAM_ID`           | Mappers program address                                  |
-| `ORACLE_PRIVATE_KEY`   | Base58-encoded Oracle authority keypair; never commit it |
-| `HELIUS_GRPC_ENDPOINT` | Yellowstone gRPC streaming endpoint                      |
-| `GEMINI_API_KEY`       | Google Gemini credentials                                |
-| `ANTHROPIC_API_KEY`    | Anthropic Claude credentials                             |
+| Variable               | Description                                                 |
+| ---------------------- | ----------------------------------------------------------- |
+| `SOLANA_RPC_URL`       | Solana RPC endpoint                                         |
+| `PROGRAM_ID`           | Mappers program address                                     |
+| `ORACLE_PRIVATE_KEY`   | Base58-encoded Oracle authority keypair; never commit it    |
+| `HELIUS_GRPC_ENDPOINT` | Yellowstone gRPC streaming endpoint                         |
+| `GEMINI_API_KEY`       | Google Gemini credentials                                   |
+| `ANTHROPIC_API_KEY`    | Anthropic Claude credentials                                |
+| `ORACLE_API_KEY`       | API key for `/submit` and job reads; required in production |
 
 The Oracle exposes health, job-tracking, and submission endpoints on its configured port, commonly 3001. Use `pnpm run typecheck:oracle` and `pnpm run test:oracle` from the repository root for its strict checks and test suite.
 
