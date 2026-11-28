@@ -88,16 +88,17 @@ import { PublicKey } from "@solana/web3.js";
 import { BN } from "@coral-xyz/anchor";
 
 const txSig = await client.initializeJob({
-  jobId: "project-alpha-001",          // max 32 characters
-  amount: new BN(5_000_000_000),       // 5 SOL in lamports
-  freelancer: new PublicKey("..."),     // freelancer wallet
-  oracle: new PublicKey("..."),        // oracle authority
+  jobId: "project-alpha-001", // max 32 characters
+  amount: new BN(5_000_000_000), // 5 SOL in lamports
+  freelancer: new PublicKey("..."), // freelancer wallet
+  oracle: new PublicKey("..."), // oracle authority
 });
 
 console.log("Job initialized:", txSig);
 ```
 
 **Validations:**
+
 - `jobId` must be <= 32 characters (throws locally if exceeded)
 - `amount` must be >= 890,880 lamports (enforced on-chain)
 - The signer (from the provider wallet) becomes the `client`
@@ -107,7 +108,10 @@ console.log("Job initialized:", txSig);
 Pay the freelancer and close the escrow:
 
 ```typescript
-const escrow = await client.fetchEscrowByJobId(clientPubkey, "project-alpha-001");
+const escrow = await client.fetchEscrowByJobId(
+  clientPubkey,
+  "project-alpha-001",
+);
 const [escrowPda] = client.deriveEscrowPda(clientPubkey, "project-alpha-001");
 
 const txSig = await client.releasePayment({
@@ -138,7 +142,10 @@ The signer must be the `oracle` stored on the escrow account.
 const escrow = await client.fetchEscrow(escrowPubkey);
 
 // Fetch by client + jobId (derives the PDA internally)
-const escrow = await client.fetchEscrowByJobId(clientPubkey, "project-alpha-001");
+const escrow = await client.fetchEscrowByJobId(
+  clientPubkey,
+  "project-alpha-001",
+);
 
 // Fetch all escrows in the program
 const all = await client.fetchAllEscrows();
@@ -173,6 +180,10 @@ HTTP client for the oracle middleware API.
 import { OracleClient } from "@mappers-protocol/sdk";
 
 const oracle = new OracleClient("http://localhost:3001");
+
+// When the oracle requires ORACLE_API_KEY, pass it as the second argument —
+// it is sent as the X-API-Key header on every request.
+const authedOracle = new OracleClient("http://localhost:3001", "your-api-key");
 ```
 
 ### Health Check
@@ -233,12 +244,12 @@ if (result.outcome === "RELEASE") {
 
 ### Deliverable Types
 
-| Type | Description | Example |
-|---|---|---|
-| `"url"` | Public URL to the deliverable | `"https://example.com/project"` |
-| `"ipfs"` | IPFS content identifier | `"QmXyz..."` |
-| `"text"` | Raw text content | `"Here is the completed article..."` |
-| `"json"` | Structured JSON payload | `'{"report": {...}}'` |
+| Type     | Description                   | Example                              |
+| -------- | ----------------------------- | ------------------------------------ |
+| `"url"`  | Public URL to the deliverable | `"https://example.com/project"`      |
+| `"ipfs"` | IPFS content identifier       | `"QmXyz..."`                         |
+| `"text"` | Raw text content              | `"Here is the completed article..."` |
+| `"json"` | Structured JSON payload       | `'{"report": {...}}'`                |
 
 ### Error Handling
 
@@ -271,7 +282,7 @@ interface GigEscrowAccount {
   client: PublicKey;
   freelancer: PublicKey;
   oracle: PublicKey;
-  amount: BN;           // lamports locked in the vault
+  amount: BN; // lamports locked in the vault
   jobId: string;
   status: JobStatus;
   escrowBump: number;
@@ -290,7 +301,11 @@ type JobStatus =
   | { cancelled: Record<string, never> };
 
 // Use the type guards:
-import { isJobPending, isJobCompleted, isJobCancelled } from "@mappers-protocol/sdk";
+import {
+  isJobPending,
+  isJobCompleted,
+  isJobCancelled,
+} from "@mappers-protocol/sdk";
 
 if (isJobPending(escrow.status)) {
   // Job is still active
@@ -309,10 +324,10 @@ type ConsensusOutcome = "RELEASE" | "REFUND" | "ESCALATE";
 
 ```typescript
 import {
-  MAPPERS_PROGRAM_ID,       // PublicKey — devnet program address
-  PDA_SEEDS,                // { ESCROW: "gig-escrow", VAULT: "vault" }
-  JOB_ID_MAX_LENGTH,        // 32
-  MINIMUM_ESCROW_LAMPORTS,  // 890_880
+  MAPPERS_PROGRAM_ID, // PublicKey — devnet program address
+  PDA_SEEDS, // { ESCROW: "gig-escrow", VAULT: "vault" }
+  JOB_ID_MAX_LENGTH, // 32
+  MINIMUM_ESCROW_LAMPORTS, // 890_880
 } from "@mappers-protocol/sdk";
 ```
 
@@ -347,7 +362,11 @@ const txSig = await mappers.initializeJob({
 const result = await oracle.submitDeliverable({
   jobId,
   description: "Write a 500-word blog post about Solana DeFi",
-  acceptanceCriteria: ["500+ words", "Mentions at least 3 DeFi protocols", "No factual errors"],
+  acceptanceCriteria: [
+    "500+ words",
+    "Mentions at least 3 DeFi protocols",
+    "No factual errors",
+  ],
   deliverable: "https://docs.google.com/doc/d/...",
   deliverableType: "url",
 });

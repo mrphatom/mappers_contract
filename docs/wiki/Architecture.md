@@ -81,6 +81,7 @@ pub struct GigEscrow {
 | `initialize_job(job_id, amount)` | Client           | Validates inputs, derives PDAs, transfers SOL to vault, sets status to `Pending`.                           |
 | `release_payment()`              | Client or Oracle | Validates `Pending` status, transfers vault balance to freelancer, closes escrow (rent returned to client). |
 | `cancel_job()`                   | Oracle only      | Validates `Pending` status, refunds vault to client, closes escrow.                                         |
+| `refund_after_timeout()`         | Anyone           | Permissionless liveness escape hatch — after `deadline`, refunds vault to client and closes escrow.         |
 
 ---
 
@@ -94,6 +95,8 @@ A persistent off-chain service that bridges on-chain events to the AI verificati
 2. Extracts job metadata (job_id, freelancer, oracle, amount).
 3. Stores a pending verification record.
 
+Because `job_id` is only unique per client on-chain (the escrow PDA seeds are `["gig-escrow", client, job_id]`), the oracle's pending-job store keys each job ID to a list of escrows. A submission that matches multiple escrows is rejected with `409` rather than guessing which escrow to settle, and resolution removes only the escrow that actually settled.
+
 **Artifact Ingestion** — When a freelancer submits a deliverable (URL, IPFS hash, text, or JSON), the oracle retrieves it and packages a verification request containing the original job description, acceptance criteria, and the deliverable content.
 
 **Endpoints:**
@@ -103,6 +106,8 @@ GET  /health      — liveness + pending job count
 GET  /jobs/:jobId — tracked job state
 POST /submit      — trigger AI verification
 ```
+
+When `ORACLE_API_KEY` is configured, `/jobs/:jobId` and `/submit` require it via `X-API-Key` or `Authorization: Bearer` (compared in constant time). The variable is mandatory when `NODE_ENV=production`.
 
 ---
 

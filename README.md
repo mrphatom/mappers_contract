@@ -4,7 +4,7 @@
 
 Mappers is an open-source decentralized escrow protocol for freelance and milestone-based work. Client funds are locked in deterministic Solana vault accounts and released or refunded through explicit on-chain state transitions. The Oracle middleware observes jobs, evaluates submitted artifacts through independent Gemini and Claude verdicts, and signs a settlement transaction only when the configured consensus policy is satisfied.
 
-**Current release:** [v0.1.0](https://github.com/mrphatom/mappers_contract/releases/tag/v0.1.0)
+**Current release:** [v0.1.1](https://github.com/mrphatom/mappers_contract/releases/tag/v0.1.1)
 
 **Program ID (Devnet):** `52yt1gCbPeiKP4JYjUVKmMJSgBMMcUx8xRGqozMKX2Mu`
 
@@ -107,11 +107,14 @@ pnpm run test:anchor
 
 ### Run the API Server
 
-The API server expects a PostgreSQL connection string and a valid Oracle URL.
+The API server expects a PostgreSQL connection string and a valid Oracle URL. Job write endpoints (`POST`/`PATCH /api/jobs`, `POST /api/jobs/:id/submit`) are unauthenticated unless `API_KEY` is set; when configured, requests must send it as `X-API-Key` or `Authorization: Bearer`. `ORACLE_API_KEY` is forwarded to the Oracle when set.
 
 ```bash
 export DATABASE_URL="postgresql://localhost:5432/mappers_dev"
 export ORACLE_URL="http://localhost:3001"
+# Optional but recommended — protects write endpoints:
+# export API_KEY="change-me"
+# export ORACLE_API_KEY="change-me"
 cd apps/api-server
 pnpm run dev
 ```
@@ -142,7 +145,7 @@ cd oracle
 pnpm run dev
 ```
 
-The service requires environment-specific credentials and endpoints. Typical values include `SOLANA_RPC_URL`, `PROGRAM_ID`, `ORACLE_PRIVATE_KEY`, `HELIUS_GRPC_ENDPOINT`, `GEMINI_API_KEY`, and `ANTHROPIC_API_KEY`. Keep private keys and API credentials outside version control.
+The service requires environment-specific credentials and endpoints. Typical values include `SOLANA_RPC_URL`, `PROGRAM_ID`, `ORACLE_PRIVATE_KEY`, `HELIUS_GRPC_ENDPOINT`, `GEMINI_API_KEY`, and `ANTHROPIC_API_KEY`. `ORACLE_API_KEY` protects `/submit` and job reads — it is **required when `NODE_ENV=production`** (the service refuses to start without it) and optional in development. Keep private keys and API credentials outside version control.
 
 ### Run the Anchor Program
 
@@ -155,13 +158,14 @@ The default Anchor test script uses `tsconfig.anchor.json` and the repository’
 
 ## Smart Contract
 
-The `programs/project_mappers` program manages a job through three instructions:
+The `programs/project_mappers` program manages a job through four instructions:
 
-| Instruction                                | Caller           | Effect                                                                  |
-| ------------------------------------------ | ---------------- | ----------------------------------------------------------------------- |
-| `initialize_job(job_id, amount, duration)` | Client           | Creates the escrow and vault PDAs, validates the job, and deposits SOL. |
-| `release_payment()`                        | Client or Oracle | Pays the stored freelancer and closes the escrow.                       |
-| `cancel_job()`                             | Oracle           | Refunds the stored client and closes the escrow.                        |
+| Instruction                                | Caller           | Effect                                                                                   |
+| ------------------------------------------ | ---------------- | ---------------------------------------------------------------------------------------- |
+| `initialize_job(job_id, amount, duration)` | Client           | Creates the escrow and vault PDAs, validates the job, and deposits SOL.                  |
+| `release_payment()`                        | Client or Oracle | Pays the stored freelancer and closes the escrow.                                        |
+| `cancel_job()`                             | Oracle           | Refunds the stored client and closes the escrow.                                         |
+| `refund_after_timeout()`                   | Anyone           | Permissionless liveness escape hatch: after the deadline, refunds the client and closes. |
 
 The program uses separate state and vault PDAs, stores canonical bumps, enforces a 32-byte job-ID seed boundary, protects terminal states from double spending, and returns account rent to the client when an escrow closes. The Devnet deployment is recorded in `Anchor.toml` and the deployment table below.
 
@@ -183,7 +187,7 @@ The repository has five required validation workflows: [CI](.github/workflows/ci
 
 Dependabot updates the single root npm/pnpm workspace, the Cargo program, and GitHub Actions. The root workspace includes Oracle so its manifest and dependencies are updated through the same supported pnpm workspace model. A small set of dependencies with opaque upstream updater failures is explicitly ignored in `.github/dependabot.yml` and must be reviewed manually when newer versions are needed.
 
-The release candidate for v0.1.0 was validated on main with clean local typecheck/build/Oracle tests and passing remote CI, Anchor, Security Audit, CodeQL, and Semantic PR Title workflows. See [`CHANGELOG.md`](CHANGELOG.md) for the release scope.
+v0.1.1 was validated on main with clean local typecheck/build/Oracle tests, `pnpm audit` and `cargo audit` at zero high/critical findings, `anchor build`, and 10/10 on-chain Anchor integration tests against `solana-test-validator` — the full local evidence is recorded in [`docs/VERIFICATION.md`](docs/VERIFICATION.md). All remote CI, Anchor, Security Audit, CodeQL, and Semantic PR Title workflows pass on main. See [`CHANGELOG.md`](CHANGELOG.md) for the release scope.
 
 ## Documentation
 

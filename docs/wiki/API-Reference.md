@@ -8,7 +8,7 @@ The Mappers API server (`apps/api-server/`) exposes a REST API for managing escr
 
 ## Authentication
 
-The API currently does not require authentication. All endpoints are publicly accessible.
+Read endpoints are public. Write endpoints (`POST /api/jobs`, `PATCH /api/jobs/:jobId`, `POST /api/jobs/:jobId/submit`) require an API key **when `API_KEY` is configured** on the server; requests must send it as `X-API-Key` or `Authorization: Bearer <key>`. When `API_KEY` is unset the write endpoints remain open (a startup warning is logged) — set it in production. `ORACLE_API_KEY`, when configured on the server, is forwarded to the Oracle on deliverable submissions.
 
 ---
 
@@ -23,6 +23,7 @@ GET /api/health
 Returns server health status.
 
 **Response:**
+
 ```json
 {
   "status": "ok"
@@ -41,14 +42,15 @@ Returns all registered escrow jobs, ordered by creation date.
 
 **Query Parameters:**
 
-| Parameter | Type | Description |
-|---|---|---|
-| `status` | `"pending" \| "completed" \| "cancelled"` | Filter by job status |
-| `clientPubkey` | `string` | Filter by client wallet address |
+| Parameter      | Type                                      | Description                     |
+| -------------- | ----------------------------------------- | ------------------------------- |
+| `status`       | `"pending" \| "completed" \| "cancelled"` | Filter by job status            |
+| `clientPubkey` | `string`                                  | Filter by client wallet address |
 
 Both filters can be combined. When both are provided, only jobs matching **both** conditions are returned.
 
 **Response:**
+
 ```json
 [
   {
@@ -69,6 +71,7 @@ Both filters can be combined. When both are provided, only jobs matching **both*
 ```
 
 **Examples:**
+
 ```bash
 # All jobs
 curl http://localhost:3000/api/jobs
@@ -95,17 +98,18 @@ Register a new escrow job in the database. This should be called after the on-ch
 
 **Request Body:**
 
-| Field | Type | Required | Description |
-|---|---|---|---|
-| `jobId` | `string` | Yes | Unique job identifier (max 32 chars) |
-| `clientPubkey` | `string` | Yes | Client wallet address |
-| `freelancerPubkey` | `string` | Yes | Freelancer wallet address |
-| `oraclePubkey` | `string` | Yes | Oracle authority address |
-| `amountLamports` | `string` | Yes | Escrowed amount in lamports (as string for u64 safety) |
-| `description` | `string` | No | Job description |
-| `acceptanceCriteria` | `string[]` | No | List of criteria for AI evaluation |
+| Field                | Type       | Required | Description                                            |
+| -------------------- | ---------- | -------- | ------------------------------------------------------ |
+| `jobId`              | `string`   | Yes      | Unique job identifier (max 32 chars)                   |
+| `clientPubkey`       | `string`   | Yes      | Client wallet address                                  |
+| `freelancerPubkey`   | `string`   | Yes      | Freelancer wallet address                              |
+| `oraclePubkey`       | `string`   | Yes      | Oracle authority address                               |
+| `amountLamports`     | `string`   | Yes      | Escrowed amount in lamports (as string for u64 safety) |
+| `description`        | `string`   | No       | Job description                                        |
+| `acceptanceCriteria` | `string[]` | No       | List of criteria for AI evaluation                     |
 
 **Example:**
+
 ```bash
 curl -X POST http://localhost:3000/api/jobs \
   -H "Content-Type: application/json" \
@@ -121,6 +125,7 @@ curl -X POST http://localhost:3000/api/jobs \
 ```
 
 **Response (201):**
+
 ```json
 {
   "id": 1,
@@ -149,6 +154,7 @@ GET /api/jobs/:jobId
 Fetch a single job by its ID.
 
 **Response (200):**
+
 ```json
 {
   "id": 1,
@@ -159,6 +165,7 @@ Fetch a single job by its ID.
 ```
 
 **Response (404):**
+
 ```json
 {
   "error": "Job not found"
@@ -177,15 +184,16 @@ Update a job's status, transaction signature, or description.
 
 **Request Body:**
 
-| Field | Type | Required | Description |
-|---|---|---|---|
-| `status` | `"pending" \| "completed" \| "cancelled"` | No | New status |
-| `txSig` | `string` | No | Transaction signature |
-| `description` | `string` | No | Updated description |
+| Field         | Type                                      | Required | Description           |
+| ------------- | ----------------------------------------- | -------- | --------------------- |
+| `status`      | `"pending" \| "completed" \| "cancelled"` | No       | New status            |
+| `txSig`       | `string`                                  | No       | Transaction signature |
+| `description` | `string`                                  | No       | Updated description   |
 
 All fields are optional. Only provided fields are updated. Empty strings are valid values (e.g., to clear a description).
 
 **Example:**
+
 ```bash
 curl -X PATCH http://localhost:3000/api/jobs/project-alpha-001 \
   -H "Content-Type: application/json" \
@@ -198,6 +206,7 @@ curl -X PATCH http://localhost:3000/api/jobs/project-alpha-001 \
 **Response (200):** Updated job object.
 
 **Response (404):**
+
 ```json
 {
   "error": "Job not found"
@@ -216,14 +225,15 @@ Submit a freelancer's deliverable for AI verification. This proxies the request 
 
 **Request Body:**
 
-| Field | Type | Required | Description |
-|---|---|---|---|
-| `description` | `string` | Yes | Original job brief |
-| `acceptanceCriteria` | `string[]` | Yes | Criteria the deliverable must meet |
-| `deliverable` | `string` | Yes | The deliverable content or reference |
-| `deliverableType` | `"url" \| "ipfs" \| "text" \| "json"` | Yes | Type of deliverable |
+| Field                | Type                                  | Required | Description                          |
+| -------------------- | ------------------------------------- | -------- | ------------------------------------ |
+| `description`        | `string`                              | Yes      | Original job brief                   |
+| `acceptanceCriteria` | `string[]`                            | Yes      | Criteria the deliverable must meet   |
+| `deliverable`        | `string`                              | Yes      | The deliverable content or reference |
+| `deliverableType`    | `"url" \| "ipfs" \| "text" \| "json"` | Yes      | Type of deliverable                  |
 
 **Example:**
+
 ```bash
 curl -X POST http://localhost:3000/api/jobs/project-alpha-001/submit \
   -H "Content-Type: application/json" \
@@ -236,6 +246,7 @@ curl -X POST http://localhost:3000/api/jobs/project-alpha-001/submit \
 ```
 
 **Response (200) — Consensus reached:**
+
 ```json
 {
   "success": true,
@@ -247,6 +258,7 @@ curl -X POST http://localhost:3000/api/jobs/project-alpha-001/submit \
 ```
 
 **Response (503) — Oracle unreachable:**
+
 ```json
 {
   "success": false,
@@ -268,6 +280,7 @@ GET /api/stats
 Returns aggregate statistics across all jobs.
 
 **Response:**
+
 ```json
 {
   "total": 42,
@@ -291,6 +304,7 @@ GET /api/oracle/health
 Proxies the oracle's health endpoint. Useful for the dashboard to check oracle connectivity without needing to know the oracle's direct URL.
 
 **Response (200):**
+
 ```json
 {
   "status": "ok",
@@ -300,6 +314,7 @@ Proxies the oracle's health endpoint. Useful for the dashboard to check oracle c
 ```
 
 **Response (503) — Oracle unreachable:**
+
 ```json
 {
   "status": "unreachable",
@@ -320,12 +335,12 @@ All error responses follow a consistent format:
 }
 ```
 
-| Status | Meaning |
-|---|---|
-| 400 | Invalid request (validation failure) |
-| 404 | Resource not found |
-| 500 | Internal server error |
-| 503 | Oracle service unavailable |
+| Status | Meaning                              |
+| ------ | ------------------------------------ |
+| 400    | Invalid request (validation failure) |
+| 404    | Resource not found                   |
+| 500    | Internal server error                |
+| 503    | Oracle service unavailable           |
 
 ---
 
@@ -333,20 +348,20 @@ All error responses follow a consistent format:
 
 ### Job Object
 
-| Field | Type | Description |
-|---|---|---|
-| `id` | `number` | Auto-increment database ID |
-| `jobId` | `string` | Unique job identifier (matches on-chain) |
-| `clientPubkey` | `string` | Client Solana wallet address |
-| `freelancerPubkey` | `string` | Freelancer Solana wallet address |
-| `oraclePubkey` | `string` | Oracle authority address |
-| `amountLamports` | `string` | Escrowed amount (string for u64 precision) |
-| `status` | `string` | `"pending"`, `"completed"`, or `"cancelled"` |
-| `description` | `string \| null` | Job description |
-| `acceptanceCriteria` | `string \| null` | JSON-encoded array of criteria |
-| `txSig` | `string \| null` | Most recent transaction signature |
-| `createdAt` | `string` | ISO 8601 timestamp |
-| `updatedAt` | `string` | ISO 8601 timestamp |
+| Field                | Type             | Description                                  |
+| -------------------- | ---------------- | -------------------------------------------- |
+| `id`                 | `number`         | Auto-increment database ID                   |
+| `jobId`              | `string`         | Unique job identifier (matches on-chain)     |
+| `clientPubkey`       | `string`         | Client Solana wallet address                 |
+| `freelancerPubkey`   | `string`         | Freelancer Solana wallet address             |
+| `oraclePubkey`       | `string`         | Oracle authority address                     |
+| `amountLamports`     | `string`         | Escrowed amount (string for u64 precision)   |
+| `status`             | `string`         | `"pending"`, `"completed"`, or `"cancelled"` |
+| `description`        | `string \| null` | Job description                              |
+| `acceptanceCriteria` | `string \| null` | JSON-encoded array of criteria               |
+| `txSig`              | `string \| null` | Most recent transaction signature            |
+| `createdAt`          | `string`         | ISO 8601 timestamp                           |
+| `updatedAt`          | `string`         | ISO 8601 timestamp                           |
 
 ### Amount Representation
 
