@@ -78,6 +78,12 @@ const submitLimiter = rateLimit({
   },
 });
 
+// Strip control/escape characters from user-controlled strings before they
+// reach logs, console output, or error-tracking — prevents log/format-string
+// injection via forged newlines or terminal escapes.
+const cleanForLog = (value: string): string =>
+  value.replace(/[\x00-\x1f\x7f-\x9f]/g, " ");
+
 // ─── API KEY AUTH MIDDLEWARE ──────────────────────────────────────────────────
 
 function apiKeyMatches(provided: string): boolean {
@@ -182,10 +188,11 @@ app.post(
       return;
     }
 
+    const logJobId = cleanForLog(body.jobId);
     const matches = store.getAll(body.jobId);
 
     if (matches.length === 0) {
-      console.warn(`[submit] Job ${body.jobId} not found in oracle store`);
+      console.warn(`[submit] Job ${logJobId} not found in oracle store`);
 
       res.status(404).json({
         success: false,
@@ -301,7 +308,7 @@ app.post(
       submittedAt: Date.now(),
     };
 
-    console.log(`[submit] Starting verification for job: ${body.jobId}`);
+    console.log(`[submit] Starting verification for job: ${logJobId}`);
 
     let outcome: ConsensusOutcome;
     let txSig: string | undefined;
@@ -310,7 +317,9 @@ app.post(
       const result = await runConsensus(job, artifact);
       outcome = result.outcome;
 
-      console.log(`[submit] Consensus: ${outcome} | ${result.reasoning}`);
+      console.log(
+        `[submit] Consensus: ${outcome} | ${cleanForLog(result.reasoning)}`,
+      );
 
       if (outcome === "RELEASE") {
         txSig = await releasePayment(job);
@@ -323,7 +332,7 @@ app.post(
       } else {
         // ESCALATE — log for human review, do not execute on-chain
         console.warn(
-          `[submit] ESCALATE: Job ${body.jobId} requires human arbitration.`,
+          `[submit] ESCALATE: Job ${logJobId} requires human arbitration.`,
         );
         console.warn(
           `         Gemini: ${result.geminiVerdict.verdict} (${result.geminiVerdict.confidence.toFixed(2)})`,
@@ -333,7 +342,7 @@ app.post(
         );
 
         if (config.sentry.enabled) {
-          Sentry.captureMessage(`Oracle escalation: job ${body.jobId}`, {
+          Sentry.captureMessage(`Oracle escalation: job ${logJobId}`, {
             level: "warning",
             extra: {
               jobId: body.jobId,
@@ -351,10 +360,11 @@ app.post(
         txSig,
       } satisfies SubmitResponse);
     } catch (err: unknown) {
-      const message = err instanceof Error ? err.message : String(err);
+      const message = cleanForLog(
+        err instanceof Error ? err.message : String(err),
+      );
       console.error(
-        `[submit] Verification/execution error for job ${body.jobId}:`,
-        message,
+        `[submit] Verification/execution error for job ${logJobId}: ${message}`,
       );
 
       if (config.sentry.enabled) {

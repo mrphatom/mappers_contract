@@ -13,6 +13,7 @@ import nacl from "tweetnacl";
 import bs58 from "bs58";
 import request from "supertest";
 import express, { Request, Response, NextFunction } from "express";
+import rateLimit from "express-rate-limit";
 import { store } from "../store";
 import { verifySubmissionRequest } from "../submitAuth";
 import { computeSpecHash, buildSubmissionMessage } from "../spec";
@@ -133,7 +134,22 @@ function buildTestApp(
     });
   });
 
-  app.post("/submit", async (req: Request, res: Response) => {
+  // Mirror the production per-jobId throttle so the test app satisfies the
+  // same rate-limiting contract CodeQL enforces on auth-adjacent routes.
+  const submitLimiter = rateLimit({
+    windowMs: 60 * 60 * 1000,
+    limit: 1000,
+    standardHeaders: true,
+    legacyHeaders: false,
+    keyGenerator: (req) => {
+      const jobId = (req.body as { jobId?: string } | undefined)?.jobId;
+      return typeof jobId === "string" && jobId.length > 0
+        ? `job:${jobId}`
+        : "anon";
+    },
+  });
+
+  app.post("/submit", submitLimiter, async (req: Request, res: Response) => {
     const body = req.body;
 
     if (
