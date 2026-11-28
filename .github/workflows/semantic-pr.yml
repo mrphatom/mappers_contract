@@ -50,6 +50,14 @@ jobs:
       - name: Validate commit subject
         shell: bash
         run: |
+          # Merge commits (e.g. "Merge pull request #N ...") are produced by
+          # GitHub's merge button and can never be conventional-commit
+          # subjects — skip the check when HEAD has two parents.
+          parents="$(git rev-list --parents -n 1 HEAD | wc -w)"
+          if [ "$parents" -gt 2 ]; then
+            echo "HEAD is a merge commit — skipping semantic subject check."
+            exit 0
+          fi
           subject="$(git log -1 --pretty=%s)"
           if ! printf '%s\n' "$subject" | grep -Eq '^(feat|fix|docs|style|refactor|perf|test|build|ci|chore|security)(\([^)]+\))?: [^A-Z].+'; then
             echo "Commit subject is not semantic: $subject" >&2
