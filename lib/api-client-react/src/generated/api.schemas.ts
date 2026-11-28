@@ -9,13 +9,12 @@ export interface HealthStatus {
   status: string;
 }
 
-export type JobStatus = typeof JobStatus[keyof typeof JobStatus];
-
+export type JobStatus = (typeof JobStatus)[keyof typeof JobStatus];
 
 export const JobStatus = {
-  pending: 'pending',
-  completed: 'completed',
-  cancelled: 'cancelled',
+  pending: "pending",
+  completed: "completed",
+  cancelled: "cancelled",
 } as const;
 
 export interface Job {
@@ -30,14 +29,14 @@ export interface Job {
   /** @nullable */
   description: string | null;
   /**
-     * JSON-encoded array of criteria strings
-     * @nullable
-     */
+   * JSON-encoded array of criteria strings
+   * @nullable
+   */
   acceptanceCriteria: string | null;
   /**
-     * Most recent transaction signature
-     * @nullable
-     */
+   * Most recent transaction signature
+   * @nullable
+   */
   txSig: string | null;
   createdAt: string;
   updatedAt: string;
@@ -56,13 +55,13 @@ export interface JobInput {
   txSig?: string;
 }
 
-export type JobUpdateStatus = typeof JobUpdateStatus[keyof typeof JobUpdateStatus];
-
+export type JobUpdateStatus =
+  (typeof JobUpdateStatus)[keyof typeof JobUpdateStatus];
 
 export const JobUpdateStatus = {
-  pending: 'pending',
-  completed: 'completed',
-  cancelled: 'cancelled',
+  pending: "pending",
+  completed: "completed",
+  cancelled: "cancelled",
 } as const;
 
 export interface JobUpdate {
@@ -71,14 +70,14 @@ export interface JobUpdate {
   description?: string;
 }
 
-export type DeliverableInputDeliverableType = typeof DeliverableInputDeliverableType[keyof typeof DeliverableInputDeliverableType];
-
+export type DeliverableInputDeliverableType =
+  (typeof DeliverableInputDeliverableType)[keyof typeof DeliverableInputDeliverableType];
 
 export const DeliverableInputDeliverableType = {
-  url: 'url',
-  ipfs: 'ipfs',
-  text: 'text',
-  json: 'json',
+  url: "url",
+  ipfs: "ipfs",
+  text: "text",
+  json: "json",
 } as const;
 
 /**
@@ -98,13 +97,13 @@ export interface DeliverableInput {
 /**
  * @nullable
  */
-export type SubmitResultOutcome = typeof SubmitResultOutcome[keyof typeof SubmitResultOutcome] | null;
-
+export type SubmitResultOutcome =
+  (typeof SubmitResultOutcome)[keyof typeof SubmitResultOutcome] | null;
 
 export const SubmitResultOutcome = {
-  RELEASE: 'RELEASE',
-  REFUND: 'REFUND',
-  ESCALATE: 'ESCALATE',
+  RELEASE: "RELEASE",
+  REFUND: "REFUND",
+  ESCALATE: "ESCALATE",
 } as const;
 
 export interface SubmitResult {
@@ -134,16 +133,15 @@ export interface OracleHealth {
 }
 
 export type ListJobsParams = {
-status?: ListJobsStatus;
-clientPubkey?: string;
+  status?: ListJobsStatus;
+  clientPubkey?: string;
 };
 
-export type ListJobsStatus = typeof ListJobsStatus[keyof typeof ListJobsStatus];
-
+export type ListJobsStatus =
+  (typeof ListJobsStatus)[keyof typeof ListJobsStatus];
 
 export const ListJobsStatus = {
-  pending: 'pending',
-  completed: 'completed',
-  cancelled: 'cancelled',
+  pending: "pending",
+  completed: "completed",
+  cancelled: "cancelled",
 } as const;
-

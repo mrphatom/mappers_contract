@@ -5,7 +5,7 @@
  * Mappers Protocol API
  * OpenAPI spec version: 0.1.0
  */
-import type { SubmitResultOutcome } from './submitResultOutcome';
+import type { SubmitResultOutcome } from "./submitResultOutcome";
 
 export interface SubmitResult {
   success: boolean;

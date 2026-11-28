@@ -5,9 +5,9 @@
  * Mappers Protocol API
  * OpenAPI spec version: 0.1.0
  */
-import type { ListJobsStatus } from './listJobsStatus';
+import type { ListJobsStatus } from "./listJobsStatus";
 
 export type ListJobsParams = {
-status?: ListJobsStatus;
-clientPubkey?: string;
+  status?: ListJobsStatus;
+  clientPubkey?: string;
 };

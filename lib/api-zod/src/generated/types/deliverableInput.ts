@@ -5,7 +5,7 @@
  * Mappers Protocol API
  * OpenAPI spec version: 0.1.0
  */
-import type { DeliverableInputDeliverableType } from './deliverableInputDeliverableType';
+import type { DeliverableInputDeliverableType } from "./deliverableInputDeliverableType";
 
 /**
  * The job spec is taken from the server-side job record (registered at creation), not from this body — clients cannot substitute a different spec at submission time. description/acceptanceCriteria are accepted for backwards compatibility but ignored.

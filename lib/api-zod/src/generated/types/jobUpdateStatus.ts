@@ -6,11 +6,11 @@
  * OpenAPI spec version: 0.1.0
  */
 
-export type JobUpdateStatus = typeof JobUpdateStatus[keyof typeof JobUpdateStatus];
-
+export type JobUpdateStatus =
+  (typeof JobUpdateStatus)[keyof typeof JobUpdateStatus];
 
 export const JobUpdateStatus = {
-  pending: 'pending',
-  completed: 'completed',
-  cancelled: 'cancelled',
+  pending: "pending",
+  completed: "completed",
+  cancelled: "cancelled",
 } as const;

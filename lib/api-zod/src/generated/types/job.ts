@@ -5,7 +5,7 @@
  * Mappers Protocol API
  * OpenAPI spec version: 0.1.0
  */
-import type { JobStatus } from './jobStatus';
+import type { JobStatus } from "./jobStatus";
 
 export interface Job {
   id: number;
@@ -19,14 +19,14 @@ export interface Job {
   /** @nullable */
   description: string | null;
   /**
-     * JSON-encoded array of criteria strings
-     * @nullable
-     */
+   * JSON-encoded array of criteria strings
+   * @nullable
+   */
   acceptanceCriteria: string | null;
   /**
-     * Most recent transaction signature
-     * @nullable
-     */
+   * Most recent transaction signature
+   * @nullable
+   */
   txSig: string | null;
   createdAt: Date;
   updatedAt: Date;

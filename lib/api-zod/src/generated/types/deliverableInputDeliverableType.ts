@@ -6,12 +6,12 @@
  * OpenAPI spec version: 0.1.0
  */
 
-export type DeliverableInputDeliverableType = typeof DeliverableInputDeliverableType[keyof typeof DeliverableInputDeliverableType];
-
+export type DeliverableInputDeliverableType =
+  (typeof DeliverableInputDeliverableType)[keyof typeof DeliverableInputDeliverableType];
 
 export const DeliverableInputDeliverableType = {
-  url: 'url',
-  ipfs: 'ipfs',
-  text: 'text',
-  json: 'json',
+  url: "url",
+  ipfs: "ipfs",
+  text: "text",
+  json: "json",
 } as const;

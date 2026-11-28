@@ -9,11 +9,11 @@
 /**
  * @nullable
  */
-export type SubmitResultOutcome = typeof SubmitResultOutcome[keyof typeof SubmitResultOutcome] | null;
-
+export type SubmitResultOutcome =
+  (typeof SubmitResultOutcome)[keyof typeof SubmitResultOutcome] | null;
 
 export const SubmitResultOutcome = {
-  RELEASE: 'RELEASE',
-  REFUND: 'REFUND',
-  ESCALATE: 'ESCALATE',
+  RELEASE: "RELEASE",
+  REFUND: "REFUND",
+  ESCALATE: "ESCALATE",
 } as const;

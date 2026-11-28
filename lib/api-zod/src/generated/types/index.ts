@@ -6,17 +6,17 @@
  * OpenAPI spec version: 0.1.0
  */
 
-export * from './dashboardStats';
-export * from './deliverableInput';
-export * from './deliverableInputDeliverableType';
-export * from './healthStatus';
-export * from './job';
-export * from './jobInput';
-export * from './jobStatus';
-export * from './jobUpdate';
-export * from './jobUpdateStatus';
-export * from './listJobsParams';
-export * from './listJobsStatus';
-export * from './oracleHealth';
-export * from './submitResult';
-export * from './submitResultOutcome';
+export * from "./dashboardStats";
+export * from "./deliverableInput";
+export * from "./deliverableInputDeliverableType";
+export * from "./healthStatus";
+export * from "./job";
+export * from "./jobInput";
+export * from "./jobStatus";
+export * from "./jobUpdate";
+export * from "./jobUpdateStatus";
+export * from "./listJobsParams";
+export * from "./listJobsStatus";
+export * from "./oracleHealth";
+export * from "./submitResult";
+export * from "./submitResultOutcome";
