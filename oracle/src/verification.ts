@@ -12,8 +12,26 @@ import { toModelVerdict, ParsedModelResponse } from "./utils";
 
 // ─── CLIENTS ─────────────────────────────────────────────────────────────────
 
-const genAI = new GoogleGenerativeAI(config.ai.geminiApiKey);
-const anthropic = new Anthropic({ apiKey: config.ai.anthropicApiKey });
+const genAI = config.ai.providers.gemini
+  ? new GoogleGenerativeAI(config.ai.geminiApiKey)
+  : null;
+const anthropic = config.ai.providers.anthropic
+  ? new Anthropic({ apiKey: config.ai.anthropicApiKey })
+  : null;
+
+if (!config.ai.providers.gemini || !config.ai.providers.anthropic) {
+  const missing = [
+    !config.ai.providers.gemini ? "GEMINI_API_KEY" : null,
+    !config.ai.providers.anthropic ? "ANTHROPIC_API_KEY" : null,
+  ]
+    .filter(Boolean)
+    .join(", ");
+  console.warn(
+    `[verification] Single-provider mode — ${missing} not set. ` +
+      "Automatic settlement uses one model only; the dual-model " +
+      "disagreement protection is disabled. Set both keys for production.",
+  );
+}
 
 // ─── PROMPT BUILDER ───────────────────────────────────────────────────────────
 
@@ -90,6 +108,7 @@ async function verifyWithGemini(
   job: StoredJob,
   artifact: SubmissionArtifact,
 ): Promise<ModelVerdict> {
+  if (!genAI) throw new Error("GEMINI_API_KEY is not configured");
   const prompt = buildVerificationPrompt(job, artifact);
   const model = genAI.getGenerativeModel({ model: config.ai.geminiModel });
 
@@ -122,6 +141,7 @@ async function verifyWithClaude(
   job: StoredJob,
   artifact: SubmissionArtifact,
 ): Promise<ModelVerdict> {
+  if (!anthropic) throw new Error("ANTHROPIC_API_KEY is not configured");
   const prompt = buildVerificationPrompt(job, artifact);
 
   let message;
@@ -243,10 +263,85 @@ function determineOutcome(
 
 // ─── PUBLIC API ───────────────────────────────────────────────────────────────
 
+function placeholderVerdict(model: string, reason: string): ModelVerdict {
+  return {
+    model,
+    verdict: "REJECTED",
+    confidence: 0,
+    reasoning: reason,
+    criteriaMet: [],
+    criteriaFailed: [],
+  };
+}
+
+function unconfiguredVerdict(provider: "gemini" | "claude"): ModelVerdict {
+  const model =
+    provider === "gemini" ? config.ai.geminiModel : config.ai.anthropicModel;
+  return placeholderVerdict(model, "Provider not configured");
+}
+
+function singleProviderOutcome(verdict: ModelVerdict): {
+  outcome: ConsensusOutcome;
+  reasoning: string;
+} {
+  const { approvalThreshold, rejectionThreshold } = config.ai;
+  if (
+    verdict.verdict === "APPROVED" &&
+    verdict.confidence >= approvalThreshold
+  ) {
+    return {
+      outcome: "RELEASE",
+      reasoning: `Single-provider consensus: ${verdict.model} approved with confidence ${verdict.confidence.toFixed(2)} ≥ ${approvalThreshold}.`,
+    };
+  }
+  if (
+    verdict.verdict === "REJECTED" &&
+    verdict.confidence >= rejectionThreshold
+  ) {
+    return {
+      outcome: "REFUND",
+      reasoning: `Single-provider consensus: ${verdict.model} rejected with confidence ${verdict.confidence.toFixed(2)} ≥ ${rejectionThreshold}.`,
+    };
+  }
+  return {
+    outcome: "ESCALATE",
+    reasoning: `Single-provider verdict below threshold or ambiguous: ${verdict.model} ${verdict.verdict} (${verdict.confidence.toFixed(2)}). Human arbitration required.`,
+  };
+}
+
 export async function runConsensus(
   job: StoredJob,
   artifact: SubmissionArtifact,
 ): Promise<ConsensusResult> {
+  const useGemini = config.ai.providers.gemini;
+  const useClaude = config.ai.providers.anthropic;
+
+  // ── Single-provider mode ────────────────────────────────────────────────
+  // Only one model key configured: that model's verdict decides directly.
+  // Loses dual-model disagreement protection — thresholds still apply, and
+  // sub-threshold/ambiguous verdicts still escalate to a human.
+  if (useGemini !== useClaude) {
+    const provider = useGemini ? "gemini" : "claude";
+    try {
+      const verdict =
+        provider === "gemini"
+          ? await verifyWithGemini(job, artifact)
+          : await verifyWithClaude(job, artifact);
+      const { outcome, reasoning } = singleProviderOutcome(verdict);
+      return {
+        outcome,
+        geminiVerdict: useGemini ? verdict : unconfiguredVerdict("gemini"),
+        claudeVerdict: useClaude ? verdict : unconfiguredVerdict("claude"),
+        reasoning,
+        processedAt: Date.now(),
+      };
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      throw new Error(`Model provider failed: ${msg}`);
+    }
+  }
+
+  // ── Dual-provider consensus ─────────────────────────────────────────────
   // Fire both models in parallel — no knowledge sharing between them.
   // Settled individually: a single provider outage must not 500 the request
   // (that would leave the job unresolvable until its on-chain deadline). One
@@ -270,25 +365,17 @@ export async function runConsensus(
   const geminiVerdict: ModelVerdict =
     geminiResult.status === "fulfilled"
       ? geminiResult.value
-      : {
-          model: config.ai.geminiModel,
-          verdict: "REJECTED",
-          confidence: 0,
-          reasoning: `Provider error: ${geminiResult.reason instanceof Error ? geminiResult.reason.message : String(geminiResult.reason)}`,
-          criteriaMet: [],
-          criteriaFailed: [],
-        };
+      : placeholderVerdict(
+          config.ai.geminiModel,
+          `Provider error: ${geminiResult.reason instanceof Error ? geminiResult.reason.message : String(geminiResult.reason)}`,
+        );
   const claudeVerdict: ModelVerdict =
     claudeResult.status === "fulfilled"
       ? claudeResult.value
-      : {
-          model: config.ai.anthropicModel,
-          verdict: "REJECTED",
-          confidence: 0,
-          reasoning: `Provider error: ${claudeResult.reason instanceof Error ? claudeResult.reason.message : String(claudeResult.reason)}`,
-          criteriaMet: [],
-          criteriaFailed: [],
-        };
+      : placeholderVerdict(
+          config.ai.anthropicModel,
+          `Provider error: ${claudeResult.reason instanceof Error ? claudeResult.reason.message : String(claudeResult.reason)}`,
+        );
 
   let { outcome, reasoning } = determineOutcome(geminiVerdict, claudeVerdict);
 
