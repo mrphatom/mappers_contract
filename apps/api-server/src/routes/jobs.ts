@@ -169,11 +169,14 @@ router.post("/jobs", requireWriteKey, async (req, res): Promise<void> => {
     res.status(201).json(GetJobResponse.parse(job));
   } catch (err) {
     // jobs.job_id has a UNIQUE constraint — surface duplicates as 409, not 500.
-    if (
-      typeof err === "object" &&
-      err !== null &&
-      (err as { code?: string }).code === "23505"
-    ) {
+    // drizzle-orm wraps pg errors in DrizzleQueryError, so the SQLSTATE lives
+    // on err.cause, not err itself.
+    const pgCode =
+      typeof err === "object" && err !== null
+        ? ((err as { code?: string }).code ??
+          (err as { cause?: { code?: string } }).cause?.code)
+        : undefined;
+    if (pgCode === "23505") {
       res
         .status(409)
         .json({ error: "A job with this jobId is already registered" });

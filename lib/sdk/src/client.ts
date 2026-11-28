@@ -7,10 +7,62 @@ import {
   InitializeJobParams,
   ReleasePaymentParams,
   CancelJobParams,
+  RefundAfterTimeoutParams,
 } from "./types.js";
-import { MAPPERS_PROGRAM_ID } from "./constants.js";
+import {
+  MAPPERS_PROGRAM_ID,
+  MINIMUM_ESCROW_LAMPORTS,
+  DEFAULT_JOB_DURATION_SECONDS,
+} from "./constants.js";
 import { deriveEscrowPda, deriveVaultPda } from "./pda.js";
 import { IDL } from "./idl.js";
+
+// ─── ACCOUNT MAPPING ──────────────────────────────────────────────────────────
+// The on-chain IDL serializes fields in snake_case (job_id, escrow_bump, …)
+// while the public SDK surface stays camelCase. Decode raw accounts here so
+// callers never see wire-format names.
+
+interface RawGigEscrow {
+  client: PublicKey;
+  freelancer: PublicKey;
+  oracle: PublicKey;
+  amount: BN;
+  // Anchor ≥0.31 camelCases IDL field names on decode; older clients return
+  // the wire-format snake_case. Accept either.
+  job_id?: string;
+  jobId?: string;
+  status: GigEscrowAccount["status"];
+  escrow_bump?: number;
+  escrowBump?: number;
+  vault_bump?: number;
+  vaultBump?: number;
+  deadline: BN;
+}
+
+function toGigEscrowAccount(raw: RawGigEscrow): GigEscrowAccount {
+  const jobId = raw.job_id ?? raw.jobId;
+  if (jobId === undefined) {
+    throw new Error("GigEscrow account missing job_id field — IDL mismatch?");
+  }
+  return {
+    client: raw.client,
+    freelancer: raw.freelancer,
+    oracle: raw.oracle,
+    amount: raw.amount,
+    jobId,
+    status: raw.status,
+    escrowBump: raw.escrow_bump ?? raw.escrowBump ?? 0,
+    vaultBump: raw.vault_bump ?? raw.vaultBump ?? 0,
+    deadline: raw.deadline,
+  };
+}
+
+function toFetchedEscrow(raw: {
+  publicKey: PublicKey;
+  account: RawGigEscrow;
+}): FetchedEscrow {
+  return { publicKey: raw.publicKey, account: toGigEscrowAccount(raw.account) };
+}
 
 // ─── MAPPERS CLIENT ───────────────────────────────────────────────────────────
 
@@ -48,9 +100,10 @@ export class MappersClient {
 
   async fetchEscrow(escrowPubkey: PublicKey): Promise<GigEscrowAccount> {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    return (this.program.account as any).gigEscrow.fetch(
+    const raw = (await (this.program.account as any).gigEscrow.fetch(
       escrowPubkey,
-    ) as Promise<GigEscrowAccount>;
+    )) as RawGigEscrow;
+    return toGigEscrowAccount(raw);
   }
 
   async fetchEscrowByJobId(
@@ -63,27 +116,32 @@ export class MappersClient {
 
   async fetchAllEscrows(): Promise<FetchedEscrow[]> {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    return (this.program.account as any).gigEscrow.all() as Promise<
-      FetchedEscrow[]
-    >;
+    const raws = (await (this.program.account as any).gigEscrow.all()) as {
+      publicKey: PublicKey;
+      account: RawGigEscrow;
+    }[];
+    return raws.map(toFetchedEscrow);
   }
 
   async fetchEscrowsByClient(client: PublicKey): Promise<FetchedEscrow[]> {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    return (this.program.account as any).gigEscrow.all([
+    const raws = (await (this.program.account as any).gigEscrow.all([
       {
         memcmp: {
           offset: 8,
           bytes: client.toBase58(),
         },
       },
-    ]) as Promise<FetchedEscrow[]>;
+    ])) as { publicKey: PublicKey; account: RawGigEscrow }[];
+    return raws.map(toFetchedEscrow);
   }
 
   // ─── INSTRUCTIONS ─────────────────────────────────────────────────────────
 
   async initializeJob(params: InitializeJobParams): Promise<string> {
     const { jobId, amount, freelancer, oracle } = params;
+    const durationSeconds =
+      params.durationSeconds ?? DEFAULT_JOB_DURATION_SECONDS;
 
     // The program limits job_id to 32 *bytes* (Rust String::len), not UTF-16
     // code units — a 20-char emoji string is 80 bytes and would be rejected
@@ -94,15 +152,30 @@ export class MappersClient {
       );
     }
 
+    const bnDuration =
+      durationSeconds instanceof BN
+        ? durationSeconds
+        : new BN(durationSeconds.toString());
+
     const signer = this.provider.wallet.publicKey;
     const bnAmount = amount instanceof BN ? amount : new BN(amount.toString());
+    if (bnAmount.lt(new BN(MINIMUM_ESCROW_LAMPORTS))) {
+      throw new Error(
+        `Amount ${bnAmount.toString()} lamports is below the rent-exempt minimum (${MINIMUM_ESCROW_LAMPORTS}).`,
+      );
+    }
+    if (bnDuration.lt(new BN(3_600)) || bnDuration.gt(new BN(15_552_000))) {
+      throw new Error(
+        `Duration must be between 3,600 and 15,552,000 seconds (got ${bnDuration.toString()}).`,
+      );
+    }
 
     const [escrowPda] = this.deriveEscrowPda(signer, jobId);
     const [vaultPda] = this.deriveVaultPda(signer, jobId);
 
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const txSig = await (this.program.methods as any)
-      .initializeJob(jobId, bnAmount)
+      .initializeJob(jobId, bnAmount, bnDuration)
       .accounts({
         client: signer,
         freelancer,
@@ -155,6 +228,34 @@ export class MappersClient {
       .cancelJob()
       .accounts({
         oracle,
+        client: escrow.client,
+        escrowAccount: escrowPubkey,
+        vaultAccount: vaultPda,
+        systemProgram: SystemProgram.programId,
+      })
+      .rpc({ commitment: "confirmed" });
+
+    return txSig as string;
+  }
+
+  /**
+   * Permissionless timeout refund. Callable by anyone once the escrow's
+   * on-chain `deadline` has passed; funds always return to the stored client.
+   */
+  async refundAfterTimeout(params: RefundAfterTimeoutParams): Promise<string> {
+    const { escrowPubkey, escrow } = params;
+    const payer = this.provider.wallet.publicKey;
+    const [vaultPda] = deriveVaultPda(
+      escrow.client,
+      escrow.jobId,
+      this.programId,
+    );
+
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const txSig = await (this.program.methods as any)
+      .refundAfterTimeout()
+      .accounts({
+        payer,
         client: escrow.client,
         escrowAccount: escrowPubkey,
         vaultAccount: vaultPda,
