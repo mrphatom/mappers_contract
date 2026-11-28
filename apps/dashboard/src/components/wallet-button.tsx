@@ -41,11 +41,11 @@ export function WalletButton({ compact = false }: { compact?: boolean }) {
       <button
         onClick={handleConnect}
         disabled={connecting}
-        className={`group relative flex items-center justify-center gap-2 font-mono text-xs rounded-xl border border-emerald-500/25 text-emerald-400/80 hover:text-emerald-300 hover:border-emerald-500/50 hover:bg-emerald-500/10 active:scale-[0.97] transition-all duration-200 disabled:opacity-40 disabled:cursor-not-allowed overflow-hidden ${
+        className={`group relative flex items-center justify-center gap-2 font-mono text-xs rounded-xl border border-[#2dffb3]/25 text-[#2dffb3]/80 hover:text-[#2dffb3] hover:border-[#2dffb3]/50 hover:bg-[#2dffb3]/10 active:scale-[0.97] transition-all duration-200 disabled:opacity-40 disabled:cursor-not-allowed overflow-hidden ${
           compact ? "px-3 py-2 min-h-[36px]" : "w-full px-4 py-3 min-h-[44px]"
         }`}
       >
-        <div className="absolute inset-0 opacity-0 group-hover:opacity-100 bg-gradient-to-r from-emerald-500/5 to-transparent transition-opacity duration-300" />
+        <div className="absolute inset-0 opacity-0 group-hover:opacity-100 bg-gradient-to-r from-[#2dffb3]/5 to-transparent transition-opacity duration-300" />
         <Wallet className="w-3.5 h-3.5 shrink-0" />
         <span>
           {connecting ? "Connecting…" : compact ? "Connect" : "Connect Wallet"}
@@ -58,11 +58,11 @@ export function WalletButton({ compact = false }: { compact?: boolean }) {
     <div ref={ref} className="relative">
       <button
         onClick={() => setOpen((o) => !o)}
-        className={`group flex items-center gap-2 font-mono text-xs rounded-xl border border-emerald-500/30 bg-emerald-500/10 text-emerald-400 hover:bg-emerald-500/15 hover:border-emerald-500/50 active:scale-[0.97] transition-all duration-200 ${
+        className={`group flex items-center gap-2 font-mono text-xs rounded-xl border border-[#2dffb3]/30 bg-[#2dffb3]/10 text-[#2dffb3] hover:bg-[#2dffb3]/15 hover:border-[#2dffb3]/50 active:scale-[0.97] transition-all duration-200 ${
           compact ? "px-3 py-2 min-h-[36px]" : "w-full px-4 py-3 min-h-[44px]"
         }`}
       >
-        <Zap className="w-3 h-3 shrink-0 text-emerald-400" />
+        <Zap className="w-3 h-3 shrink-0 text-[#2dffb3]" />
         <span className="truncate flex-1 text-left">
           {truncate(publicKey!.toBase58())}
         </span>
@@ -87,7 +87,7 @@ export function WalletButton({ compact = false }: { compact?: boolean }) {
               className="w-full flex items-center gap-2.5 px-3 py-2.5 text-xs font-mono rounded-lg text-muted-foreground hover:text-foreground hover:bg-white/[0.05] transition-all duration-150"
             >
               {copied ? (
-                <Check className="w-3.5 h-3.5 text-emerald-400" />
+                <Check className="w-3.5 h-3.5 text-[#2dffb3]" />
               ) : (
                 <Copy className="w-3.5 h-3.5" />
               )}

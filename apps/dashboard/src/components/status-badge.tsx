@@ -1,16 +1,21 @@
 export function StatusBadge({ status }: { status: string }) {
   const styles: Record<string, string> = {
     pending:
-      "text-amber-300 border-amber-400/25 bg-amber-400/10 shadow-[0_0_12px_rgba(251,191,36,0.1)]",
+      "text-amber-300 border-amber-400/30 bg-amber-400/[0.08] shadow-[0_0_14px_rgba(251,191,36,0.12)]",
     completed:
-      "text-emerald-300 border-emerald-400/25 bg-emerald-400/10 shadow-[0_0_12px_rgba(20,241,149,0.12)]",
+      "text-[#2dffb3] border-[#2dffb3]/30 bg-[#2dffb3]/[0.08] shadow-[0_0_14px_rgba(45,255,179,0.14)]",
     cancelled:
-      "text-rose-400 border-rose-400/25 bg-rose-400/10 shadow-[0_0_12px_rgba(244,63,94,0.1)]",
+      "text-rose-400 border-rose-400/30 bg-rose-400/[0.08] shadow-[0_0_14px_rgba(251,113,133,0.1)]",
   };
   const dots: Record<string, string> = {
     pending: "bg-amber-400",
-    completed: "bg-emerald-400",
-    cancelled: "bg-rose-500",
+    completed: "bg-[#2dffb3]",
+    cancelled: "bg-rose-400",
+  };
+  const ping: Record<string, string> = {
+    pending: "bg-amber-400",
+    completed: "bg-[#2dffb3]",
+    cancelled: "bg-rose-400",
   };
   return (
     <span
@@ -19,8 +24,10 @@ export function StatusBadge({ status }: { status: string }) {
       <span
         className={`relative w-1.5 h-1.5 rounded-full ${dots[status] ?? "bg-muted-foreground"} ${status === "pending" ? "animate-pulse" : ""}`}
       >
-        {status === "pending" && (
-          <span className="absolute inset-0 rounded-full bg-amber-400 animate-ping opacity-60" />
+        {(status === "pending" || status === "completed") && (
+          <span
+            className={`absolute inset-0 rounded-full animate-ping opacity-60 ${ping[status] ?? ""}`}
+          />
         )}
       </span>
       {status}

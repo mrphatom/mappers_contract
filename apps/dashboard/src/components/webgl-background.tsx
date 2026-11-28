@@ -69,8 +69,8 @@ void main() {
 
   // Palette: deep navy base -> emerald + purple aurora
   vec3 base   = vec3(0.008, 0.012, 0.035);
-  vec3 green  = vec3(0.05, 0.85, 0.55);
-  vec3 purple = vec3(0.42, 0.20, 0.95);
+  vec3 green  = vec3(0.16, 1.0, 0.68);
+  vec3 purple = vec3(0.62, 0.30, 1.0);
   vec3 col = base;
   col += green  * aurora * (0.55 + 0.45 * r.x);
   col += purple * aurora * (0.35 + 0.65 * (1.0 - r.y)) * 0.8;
