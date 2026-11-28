@@ -51,7 +51,19 @@ export const config = {
     corsOrigins: optional("CORS_ALLOWED_ORIGINS", ""),
     rateLimitWindowMs: optionalNumber("RATE_LIMIT_WINDOW_MS", 60_000),
     rateLimitMax: optionalNumber("RATE_LIMIT_MAX_REQUESTS", 20),
-    apiKey: optional("ORACLE_API_KEY", ""),
+    // /submit triggers real on-chain settlement. In production an API key is
+    // mandatory — an unauthenticated submit endpoint lets anyone move escrowed
+    // funds (subject to model consensus, which attacker-controlled deliverable
+    // text can influence). Dev keeps the open default for local testing.
+    apiKey: (() => {
+      const key = optional("ORACLE_API_KEY", "");
+      if (!key && optional("NODE_ENV", "development") === "production") {
+        throw new Error(
+          "ORACLE_API_KEY is required when NODE_ENV=production: /submit moves on-chain funds and must not be publicly callable."
+        );
+      }
+      return key;
+    })(),
   },
   sentry: {
     dsn:     optional("SENTRY_DSN", ""),

@@ -72,8 +72,11 @@ export class MappersClient {
   async initializeJob(params: InitializeJobParams): Promise<string> {
     const { jobId, amount, freelancer, oracle } = params;
 
-    if (jobId.length > 32) {
-      throw new Error(`Job ID exceeds 32-character maximum (got ${jobId.length}).`);
+    // The program limits job_id to 32 *bytes* (Rust String::len), not UTF-16
+    // code units — a 20-char emoji string is 80 bytes and would be rejected
+    // on-chain. Check the byte length to match.
+    if (Buffer.byteLength(jobId, "utf8") > 32) {
+      throw new Error(`Job ID exceeds 32-byte maximum (${Buffer.byteLength(jobId, "utf8")} bytes).`);
     }
 
     const signer   = this.provider.wallet.publicKey;

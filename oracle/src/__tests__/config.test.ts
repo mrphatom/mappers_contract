@@ -203,9 +203,29 @@ describe("config module", () => {
     it("false when NODE_ENV is production", async () => {
       setRequiredEnv();
       process.env.NODE_ENV = "production";
+      process.env.ORACLE_API_KEY = "test-key";
 
       const { config } = await import("../config");
       expect(config.isDev).toBe(false);
+    });
+
+    it("throws in production when ORACLE_API_KEY is missing", async () => {
+      setRequiredEnv();
+      process.env.NODE_ENV = "production";
+      delete process.env.ORACLE_API_KEY;
+
+      await expect(import("../config")).rejects.toThrow(
+        "ORACLE_API_KEY is required when NODE_ENV=production"
+      );
+    });
+
+    it("allows missing ORACLE_API_KEY outside production", async () => {
+      setRequiredEnv();
+      process.env.NODE_ENV = "development";
+      delete process.env.ORACLE_API_KEY;
+
+      const { config } = await import("../config");
+      expect(config.server.apiKey).toBe("");
     });
   });
 

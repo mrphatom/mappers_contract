@@ -1,4 +1,6 @@
-import { Router, type IRouter, type Request, type Response } from "express";
+import { Router, type IRouter, type Request, type Response, type NextFunction } from "express";
+import { timingSafeEqual } from "node:crypto";
+import bs58 from "bs58";
 import { eq, and, sql, type SQL } from "drizzle-orm";
 import { db, jobsTable } from "@workspace/db";
 import {
@@ -18,6 +20,56 @@ import { logger } from "../lib/logger";
 const router: IRouter = Router();
 
 const ORACLE_URL = process.env["ORACLE_URL"] ?? "http://localhost:3001";
+const ORACLE_API_KEY = process.env["ORACLE_API_KEY"] ?? "";
+const WRITE_API_KEY = process.env["API_KEY"] ?? "";
+
+if (!WRITE_API_KEY) {
+  logger.warn(
+    "API_KEY is not set — job write endpoints (POST/PATCH /jobs, POST /jobs/:id/submit) are unauthenticated. Set API_KEY in production.",
+  );
+}
+
+function safeKeyEqual(provided: string, expected: string): boolean {
+  const a = Buffer.from(provided);
+  const b = Buffer.from(expected);
+  return a.length === b.length && timingSafeEqual(a, b);
+}
+
+function isValidPubkey(value: string): boolean {
+  try {
+    return bs58.decode(value).length === 32;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Optional write protection. Reads stay public (the dashboard lists jobs);
+ * mutations require X-API-Key when API_KEY is configured. When it is not
+ * configured the endpoints stay open — matching previous behavior — but a
+ * startup warning is logged above.
+ */
+function requireWriteKey(req: Request, res: Response, next: NextFunction): void {
+  if (!WRITE_API_KEY) {
+    next();
+    return;
+  }
+  const raw = req.headers["x-api-key"] ?? req.headers["authorization"]?.replace(/^Bearer\s+/i, "");
+  const provided = Array.isArray(raw) ? raw[0] : raw;
+  if (!provided || !safeKeyEqual(provided, WRITE_API_KEY)) {
+    res.status(401).json({ error: "Unauthorized: invalid or missing API key" });
+    return;
+  }
+  next();
+}
+
+function parsePagination(req: Request): { limit: number; offset: number } {
+  const rawLimit = Number.parseInt(String(req.query["limit"] ?? "100"), 10);
+  const rawOffset = Number.parseInt(String(req.query["offset"] ?? "0"), 10);
+  const limit = Number.isFinite(rawLimit) ? Math.min(Math.max(rawLimit, 1), 500) : 100;
+  const offset = Number.isFinite(rawOffset) ? Math.max(rawOffset, 0) : 0;
+  return { limit, offset };
+}
 
 // ─── LIST JOBS ────────────────────────────────────────────────────────────────
 
@@ -39,13 +91,18 @@ router.get("/jobs", async (req, res): Promise<void> => {
     query = query.where(and(...conditions));
   }
 
-  const jobs = await query.orderBy(jobsTable.createdAt);
+  const { limit, offset } = parsePagination(req);
+
+  const jobs = await query
+    .orderBy(jobsTable.createdAt)
+    .limit(limit)
+    .offset(offset);
   res.json(jobs);
 });
 
 // ─── CREATE JOB ───────────────────────────────────────────────────────────────
 
-router.post("/jobs", async (req, res): Promise<void> => {
+router.post("/jobs", requireWriteKey, async (req, res): Promise<void> => {
   const parsed = CreateJobBody.safeParse(req.body);
   if (!parsed.success) {
     res.status(400).json({ error: parsed.error.message });
@@ -54,22 +111,44 @@ router.post("/jobs", async (req, res): Promise<void> => {
 
   const { jobId, clientPubkey, freelancerPubkey, oraclePubkey, amountLamports, description, acceptanceCriteria } = parsed.data;
 
-  const [job] = await db
-    .insert(jobsTable)
-    .values({
-      jobId,
-      clientPubkey,
-      freelancerPubkey,
-      oraclePubkey,
-      amountLamports,
-      status: "pending",
-      description: description ?? null,
-      acceptanceCriteria: acceptanceCriteria ? JSON.stringify(acceptanceCriteria) : null,
-    })
-    .returning();
+  // Pubkeys are stored verbatim and later surfaced to clients — reject
+  // anything that is not a canonical 32-byte base58 Solana address.
+  for (const [name, value] of [
+    ["clientPubkey", clientPubkey],
+    ["freelancerPubkey", freelancerPubkey],
+    ["oraclePubkey", oraclePubkey],
+  ] as const) {
+    if (!isValidPubkey(value)) {
+      res.status(400).json({ error: `${name} is not a valid Solana public key` });
+      return;
+    }
+  }
 
-  req.log.info({ jobId }, "Job registered");
-  res.status(201).json(GetJobResponse.parse(job));
+  try {
+    const [job] = await db
+      .insert(jobsTable)
+      .values({
+        jobId,
+        clientPubkey,
+        freelancerPubkey,
+        oraclePubkey,
+        amountLamports,
+        status: "pending",
+        description: description ?? null,
+        acceptanceCriteria: acceptanceCriteria ? JSON.stringify(acceptanceCriteria) : null,
+      })
+      .returning();
+
+    req.log.info({ jobId }, "Job registered");
+    res.status(201).json(GetJobResponse.parse(job));
+  } catch (err) {
+    // jobs.job_id has a UNIQUE constraint — surface duplicates as 409, not 500.
+    if (typeof err === "object" && err !== null && (err as { code?: string }).code === "23505") {
+      res.status(409).json({ error: "A job with this jobId is already registered" });
+      return;
+    }
+    throw err;
+  }
 });
 
 // ─── GET JOB ─────────────────────────────────────────────────────────────────
@@ -94,7 +173,7 @@ router.get("/jobs/:jobId", async (req, res): Promise<void> => {
 
 // ─── UPDATE JOB ───────────────────────────────────────────────────────────────
 
-router.patch("/jobs/:jobId", async (req, res): Promise<void> => {
+router.patch("/jobs/:jobId", requireWriteKey, async (req, res): Promise<void> => {
   const raw = Array.isArray(req.params.jobId) ? req.params.jobId[0] : req.params.jobId;
   const params = UpdateJobParams.safeParse({ jobId: raw });
   if (!params.success) {
@@ -129,7 +208,7 @@ router.patch("/jobs/:jobId", async (req, res): Promise<void> => {
 
 // ─── SUBMIT DELIVERABLE ───────────────────────────────────────────────────────
 
-router.post("/jobs/:jobId/submit", async (req, res): Promise<void> => {
+router.post("/jobs/:jobId/submit", requireWriteKey, async (req, res): Promise<void> => {
   const raw = Array.isArray(req.params.jobId) ? req.params.jobId[0] : req.params.jobId;
   const params = SubmitDeliverableParams.safeParse({ jobId: raw });
   if (!params.success) {
@@ -146,12 +225,17 @@ router.post("/jobs/:jobId/submit", async (req, res): Promise<void> => {
   const { jobId } = params.data;
 
   let oracleResult: unknown;
+  let oracleStatus = 200;
   try {
     const oracleRes = await fetch(`${ORACLE_URL}/submit`, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: {
+        "Content-Type": "application/json",
+        ...(ORACLE_API_KEY ? { "X-API-Key": ORACLE_API_KEY } : {}),
+      },
       body: JSON.stringify({ jobId, ...parsed.data }),
     });
+    oracleStatus = oracleRes.status;
     oracleResult = await oracleRes.json();
   } catch (err) {
     req.log.warn({ err, jobId }, "Oracle unreachable — returning stub escalation");
@@ -163,6 +247,13 @@ router.post("/jobs/:jobId/submit", async (req, res): Promise<void> => {
       error: "Oracle is not reachable. Ensure the oracle middleware is running with valid API keys.",
     });
     res.status(503).json(stub);
+    return;
+  }
+
+  // Forward the oracle's own error responses (401/404/409/500) instead of
+  // masking them as a 500 "unexpected shape".
+  if (oracleStatus >= 400) {
+    res.status(oracleStatus).json(oracleResult);
     return;
   }
 
