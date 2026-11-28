@@ -52,9 +52,12 @@ jobs:
         run: |
           # Merge commits (e.g. "Merge pull request #N ...") are produced by
           # GitHub's merge button and can never be conventional-commit
-          # subjects — skip the check when HEAD has two parents.
-          parents="$(git rev-list --parents -n 1 HEAD | wc -w)"
-          if [ "$parents" -gt 2 ]; then
+          # subjects — skip the check when HEAD has two parents. Count the
+          # `parent ` headers in the commit object itself: `git rev-list
+          # --parents` hides parents beyond the shallow boundary created by
+          # actions/checkout's default fetch-depth=1.
+          parents="$(git cat-file -p HEAD | grep -c '^parent ')"
+          if [ "$parents" -gt 1 ]; then
             echo "HEAD is a merge commit — skipping semantic subject check."
             exit 0
           fi
