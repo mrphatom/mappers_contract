@@ -8,8 +8,8 @@
   },
   "dependencies": {
     "@coral-xyz/anchor": "^0.32.1",
-    "@noble/hashes": "^1.8.0",
-    "@solana/web3.js": "^1.98.4",
+    "@noble/hashes": "^2.4.0",
+    "@solana/web3.js": "^1.99.0",
     "bs58": "^6.0.0",
     "tweetnacl": "^1.0.3"
   },
